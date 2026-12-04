@@ -55,8 +55,14 @@ export class BillingClient {
     return `${this.hostedCheckoutBaseUrl}/pay/${encodeURIComponent(appId)}/${encodeURIComponent(tenantId)}`;
   }
 
-  listPlans(appId: string): Promise<{ plans: PayPlan[] }> {
-    return this.json<{ plans: PayPlan[] }>(`/api/plans?appId=${encodeURIComponent(appId)}`);
+  listPlans(appId: string): Promise<{ plans: PayPlan[]; usdToInrRate: number; fxSource: string }> {
+    return this.json<{ plans: PayPlan[]; usdToInrRate: number; fxSource: string }>(
+      `/api/plans?appId=${encodeURIComponent(appId)}`,
+    );
+  }
+
+  getFxRate(): Promise<{ rate: number; source: string; updatedAt: string }> {
+    return this.json<{ rate: number; source: string; updatedAt: string }>('/api/fx/usd-inr');
   }
 
   getSubscription(
@@ -96,6 +102,25 @@ export class BillingClient {
     return this.json<{ ok: boolean; message: string; invoiceNumber?: string }>(
       '/api/checkout/upi/submit-utr',
       { method: 'POST', body: JSON.stringify({ referenceId, utrNumber }) },
+    );
+  }
+
+  adminUpdatePlan(
+    planId: string,
+    payload: {
+      name?: string;
+      priceUsd?: number;
+      priceInr?: number | null;
+      durationDays?: number;
+      description?: string | null;
+      features?: string[];
+      isActive?: boolean;
+    },
+  ): Promise<{ ok: boolean }> {
+    return this.json<{ ok: boolean }>(
+      `/api/admin/plans/${encodeURIComponent(planId)}`,
+      { method: 'PATCH', body: JSON.stringify(payload) },
+      true,
     );
   }
 
