@@ -17,7 +17,7 @@ jobs:
           node-version: '24'
 
       - name: Install Workspace Dependencies
-        run: npm ci
+        run: npm install --no-audit --no-fund
 
       - name: Typecheck & Build All Nx Projects
         run: npx nx run-many -t typecheck build
@@ -52,6 +52,6 @@ jobs:
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          npm ci
+          npm install --no-audit --no-fund
           npx nx build sdk
           npm publish --workspace=@fvrvz/billing-sdk --access public || echo "Version already published"
