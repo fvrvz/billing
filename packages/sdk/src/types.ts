@@ -13,7 +13,8 @@ export type BillingWebhookEventType =
   | 'subscription.renewed'
   | 'subscription.updated'
   | 'subscription.expired'
-  | 'subscription.expiring_soon';
+  | 'subscription.expiring_soon'
+  | 'plan.updated';
 
 export interface PayPlan {
   id: string;
@@ -22,7 +23,11 @@ export interface PayPlan {
   name: string;
   price_usd: number;
   price_inr: number | null;
+  effective_price_inr?: number;
+  pricing_mode?: 'fixed_inr' | 'realtime_fx';
   duration_days: number;
+  description?: string | null;
+  features?: string[];
   is_active?: number;
 }
 

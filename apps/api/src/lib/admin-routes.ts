@@ -274,6 +274,15 @@ adminRoutes.post('/apps', async (c) => {
   return c.json({ ok: true });
 });
 
+adminRoutes.get('/plans', async (c) => {
+  const appId = c.req.query('appId');
+  const query = appId
+    ? c.env.DB.prepare('SELECT * FROM plans WHERE app_id = ? ORDER BY price_usd ASC').bind(appId)
+    : c.env.DB.prepare('SELECT * FROM plans ORDER BY app_id, price_usd ASC');
+  const { results } = await query.all();
+  return c.json({ plans: results });
+});
+
 adminRoutes.post('/plans', async (c) => {
   const body = await c.req.json<{
     appId: string;
@@ -282,14 +291,29 @@ adminRoutes.post('/plans', async (c) => {
     priceUsd: number;
     priceInr?: number | null;
     durationDays?: number;
+    description?: string | null;
+    features?: string[];
+    isActive?: boolean;
   }>();
   if (!body.appId || !body.planCode || !body.name) {
     return c.json({ error: 'appId, planCode, and name are required' }, 400);
   }
+  const featuresJson = Array.isArray(body.features)
+    ? JSON.stringify(body.features.map((f) => f.trim()).filter(Boolean))
+    : null;
+  const isActive = body.isActive === false ? 0 : 1;
+
   await c.env.DB.prepare(
-    `INSERT INTO plans (id, app_id, plan_code, name, price_usd, price_inr, duration_days)
-     VALUES (?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT(app_id, plan_code) DO UPDATE SET name = excluded.name, price_usd = excluded.price_usd, price_inr = excluded.price_inr, duration_days = excluded.duration_days, is_active = 1`,
+    `INSERT INTO plans (id, app_id, plan_code, name, price_usd, price_inr, duration_days, description, features_json, is_active)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(app_id, plan_code) DO UPDATE SET
+       name = excluded.name,
+       price_usd = excluded.price_usd,
+       price_inr = excluded.price_inr,
+       duration_days = excluded.duration_days,
+       description = COALESCE(excluded.description, plans.description),
+       features_json = COALESCE(excluded.features_json, plans.features_json),
+       is_active = excluded.is_active`,
   )
     .bind(
       `${body.appId}-${body.planCode}`,
@@ -299,8 +323,94 @@ adminRoutes.post('/plans', async (c) => {
       Number(body.priceUsd || 0),
       body.priceInr !== undefined && body.priceInr !== null ? Number(body.priceInr) : null,
       Number(body.durationDays || 365),
+      body.description?.trim() || null,
+      featuresJson,
+      isActive,
     )
     .run();
+
+  await dispatchAppWebhook(c.env.DB, body.appId, {
+    event: 'plan.updated',
+    appId: body.appId,
+    planCode: body.planCode,
+    name: body.name,
+    priceUsd: Number(body.priceUsd || 0),
+    priceInr: body.priceInr !== undefined && body.priceInr !== null ? Number(body.priceInr) : null,
+    durationDays: Number(body.durationDays || 365),
+    isActive: isActive === 1,
+    timestamp: new Date().toISOString(),
+  });
+
+  return c.json({ ok: true });
+});
+
+adminRoutes.patch('/plans/:id', async (c) => {
+  const planId = c.req.param('id');
+  const existing = await c.env.DB.prepare('SELECT * FROM plans WHERE id = ?')
+    .bind(planId)
+    .first<{
+      id: string;
+      app_id: string;
+      plan_code: string;
+      name: string;
+      price_usd: number;
+      price_inr: number | null;
+      duration_days: number;
+      description: string | null;
+      features_json: string | null;
+      is_active: number;
+    }>();
+  if (!existing) return c.json({ error: 'Plan not found' }, 404);
+
+  const body = await c.req.json<{
+    name?: string;
+    priceUsd?: number;
+    priceInr?: number | null;
+    durationDays?: number;
+    description?: string | null;
+    features?: string[];
+    isActive?: boolean;
+  }>();
+
+  const nextName = body.name?.trim() || existing.name;
+  const nextUsd = body.priceUsd !== undefined ? Number(body.priceUsd) : existing.price_usd;
+  const nextInr =
+    body.priceInr === null
+      ? null
+      : body.priceInr !== undefined
+        ? Number(body.priceInr)
+        : existing.price_inr;
+  const nextDays =
+    body.durationDays !== undefined ? Math.max(1, Number(body.durationDays)) : existing.duration_days;
+  const nextDesc =
+    body.description !== undefined ? body.description?.trim() || null : existing.description;
+  const nextFeatures =
+    body.features !== undefined
+      ? JSON.stringify(body.features.map((f) => f.trim()).filter(Boolean))
+      : existing.features_json;
+  const nextActive = body.isActive !== undefined ? (body.isActive ? 1 : 0) : existing.is_active;
+
+  await c.env.DB.prepare(
+    `UPDATE plans
+     SET name = ?, price_usd = ?, price_inr = ?, duration_days = ?, description = ?, features_json = ?, is_active = ?
+     WHERE id = ?`,
+  )
+    .bind(nextName, nextUsd, nextInr, nextDays, nextDesc, nextFeatures, nextActive, planId)
+    .run();
+
+  await dispatchAppWebhook(c.env.DB, existing.app_id, {
+    event: 'plan.updated',
+    appId: existing.app_id,
+    planId,
+    planCode: existing.plan_code,
+    name: nextName,
+    priceUsd: nextUsd,
+    priceInr: nextInr,
+    durationDays: nextDays,
+    isActive: nextActive === 1,
+    timestamp: new Date().toISOString(),
+  });
+
   return c.json({ ok: true });
 });
 
