@@ -23,14 +23,14 @@ export class BillingClient {
   constructor(optionsOrUrl: string | BillingClientOptions = {}) {
     if (typeof optionsOrUrl === 'string') {
       this.baseUrl = optionsOrUrl.replace(/\/$/, '');
-      this.hostedCheckoutBaseUrl = 'https://pay-app.codefaraaz.workers.dev';
+      this.hostedCheckoutBaseUrl = 'https://billing.byfaraaz.com';
     } else {
       this.baseUrl = (optionsOrUrl.baseUrl ?? 'https://pay-api.codefaraaz.workers.dev').replace(
         /\/$/,
         '',
       );
       this.hostedCheckoutBaseUrl = (
-        optionsOrUrl.hostedCheckoutBaseUrl ?? 'https://pay-app.codefaraaz.workers.dev'
+        optionsOrUrl.hostedCheckoutBaseUrl ?? 'https://billing.byfaraaz.com'
       ).replace(/\/$/, '');
       this.adminKey = optionsOrUrl.adminKey;
     }
