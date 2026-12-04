@@ -3,6 +3,7 @@ import { cors } from 'hono/cors';
 import { readSecret, type Env } from './types';
 import { adminRoutes } from './lib/admin-routes';
 import { runExpiryCron } from './lib/cron';
+import { getRealtimeUsdToInrRate } from './lib/fx';
 import { nextInvoiceNumber } from './lib/invoices';
 import { capturePayPalOrder, createPayPalOrder } from './lib/paypal';
 import { activateOrRenewSubscription } from './lib/subscriptions';
@@ -21,13 +22,21 @@ app.use(
 
 app.get('/api/health', (c) => c.json({ ok: true, service: 'pay-service' }));
 
+app.get('/api/fx/usd-inr', async (c) => {
+  const fx = await getRealtimeUsdToInrRate(Number(c.env.USD_TO_INR_RATE || 85));
+  return c.json(fx);
+});
+
 app.get('/api/plans', async (c) => {
   const appId = c.req.query('appId');
   const query = appId
     ? c.env.DB.prepare('SELECT * FROM plans WHERE app_id = ? AND is_active = 1 ORDER BY price_usd ASC').bind(appId)
     : c.env.DB.prepare('SELECT * FROM plans WHERE is_active = 1 ORDER BY app_id, price_usd ASC');
-  const { results } = await query.all();
-  return c.json({ plans: results });
+  const [{ results }, fx] = await Promise.all([
+    query.all(),
+    getRealtimeUsdToInrRate(Number(c.env.USD_TO_INR_RATE || 85)),
+  ]);
+  return c.json({ plans: results, usdToInrRate: fx.rate, fxSource: fx.source });
 });
 
 app.get('/api/subscriptions/:appId/:tenantId', async (c) => {
@@ -186,8 +195,8 @@ app.post('/api/checkout/upi/intent', async (c) => {
 
   const amountUsd = Math.max(1, Number(body.amountUsd ?? plan?.price_usd ?? 20));
   const durationDays = Number(body.durationDays ?? plan?.duration_days ?? 365);
-  const rate = Math.max(1, Number(c.env.USD_TO_INR_RATE || 85));
-  const amountInr = Math.round(Number(body.amountInr ?? plan?.price_inr ?? amountUsd * rate));
+  const fx = await getRealtimeUsdToInrRate(Number(c.env.USD_TO_INR_RATE || 85));
+  const amountInr = Math.round(Number(body.amountInr ?? plan?.price_inr ?? amountUsd * fx.rate));
   const upiName = c.env.UPI_NAME?.trim() || 'Faraaz Pay';
   const referenceId = `PAY${Date.now().toString(36).toUpperCase()}`;
   const note = `${body.appId.toUpperCase()} ${body.planCode} [${referenceId}]`;

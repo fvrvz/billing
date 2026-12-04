@@ -157,7 +157,7 @@ export const billingApi = {
       { method: 'POST' },
     ),
   listPublicPlans: (appId: string) =>
-    req<{ plans: PlanRow[] }>(`/api/plans?appId=${encodeURIComponent(appId)}`),
+    req<{ plans: PlanRow[]; usdToInrRate?: number }>(`/api/plans?appId=${encodeURIComponent(appId)}`),
   createPayPalCheckout: (payload: {
     appId: string;
     tenantId: string;

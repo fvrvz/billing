@@ -5,6 +5,7 @@ import { billingApi, type PlanRow } from '../api';
 
 export function HostedCheckout({ appId, tenantId }: { appId: string; tenantId: string }) {
   const [plans, setPlans] = useState<PlanRow[]>([]);
+  const [usdToInrRate, setUsdToInrRate] = useState<number>(85);
   const [selectedPlan, setSelectedPlan] = useState<string>('');
   const [method, setMethod] = useState<'upi' | 'paypal'>('upi');
   const [loading, setLoading] = useState(true);
@@ -28,6 +29,9 @@ export function HostedCheckout({ appId, tenantId }: { appId: string; tenantId: s
       .then((res) => {
         if (!active) return;
         setPlans(res.plans);
+        if (typeof res.usdToInrRate === 'number' && res.usdToInrRate > 0) {
+          setUsdToInrRate(res.usdToInrRate);
+        }
         if (res.plans.length > 0) setSelectedPlan(res.plans[0].plan_code);
       })
       .catch((err) => {
@@ -163,7 +167,7 @@ export function HostedCheckout({ appId, tenantId }: { appId: string; tenantId: s
                     >
                       <div class="text-xs font-bold">{p.name}</div>
                       <div class="text-sm font-extrabold mt-1">
-                        ₹{p.price_inr ?? Math.round(p.price_usd * 85)}{' '}
+                        ₹{p.price_inr ?? Math.round(p.price_usd * usdToInrRate)}{' '}
                         <span class="text-xs font-normal text-slate-400">/ ${p.price_usd}</span>
                       </div>
                       <div class="text-[11px] text-slate-400 mt-0.5">{p.duration_days} days</div>
@@ -221,7 +225,7 @@ export function HostedCheckout({ appId, tenantId }: { appId: string; tenantId: s
               >
                 {busy
                   ? 'Generating UPI QR...'
-                  : `Generate UPI QR (₹${activePlan?.price_inr ?? Math.round((activePlan?.price_usd ?? 0) * 85)})`}
+                  : `Generate UPI QR (₹${activePlan?.price_inr ?? Math.round((activePlan?.price_usd ?? 0) * usdToInrRate)})`}
               </button>
             ) : (
               <form onSubmit={submitUtr} class="rounded-2xl border border-slate-800 bg-slate-950/70 p-4 space-y-3">
