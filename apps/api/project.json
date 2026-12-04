@@ -1,0 +1,33 @@
+{
+  "name": "api",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "sourceRoot": "apps/api/src",
+  "targets": {
+    "typecheck": {
+      "command": "tsc --noEmit",
+      "options": {
+        "cwd": "apps/api"
+      }
+    },
+    "dev": {
+      "command": "npx wrangler dev",
+      "options": {
+        "cwd": "apps/api"
+      }
+    },
+    "deploy": {
+      "dependsOn": ["typecheck"],
+      "command": "npx --yes wrangler@4 deploy",
+      "options": {
+        "cwd": "apps/api"
+      }
+    },
+    "migrate:remote": {
+      "command": "npx wrangler d1 migrations apply pay-service-db --remote",
+      "options": {
+        "cwd": "apps/api"
+      }
+    }
+  }
+}

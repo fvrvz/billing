@@ -16,25 +16,23 @@ jobs:
         with:
           node-version: '24'
 
-      - name: Typecheck & Deploy pay-api Worker
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          npm ci
-          npm run typecheck
-          npx --yes wrangler@4 deploy
+      - name: Install Workspace Dependencies
+        run: npm ci
 
-      - name: Build & Deploy Preact Web UI (pay-app)
-        working-directory: web
+      - name: Typecheck & Build All Nx Projects
+        run: npx nx run-many -t typecheck build
+
+      - name: Deploy pay-api Worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          npm ci
-          npx tsc --noEmit
-          npm run build
-          npx --yes wrangler@4 deploy
+        run: npx nx deploy api
+
+      - name: Deploy Preact Web UI (pay-app)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx nx deploy web
 
   publish-sdk:
     runs-on: ubuntu-latest
@@ -50,11 +48,10 @@ jobs:
           node-version: '24'
           registry-url: 'https://npm.pkg.github.com'
 
-      - name: Build & Publish @fvrvz/billing-sdk
-        working-directory: packages/sdk
+      - name: Install, Build & Publish @fvrvz/billing-sdk
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           npm ci
-          npm run build
-          npm publish --access public || echo "Version already published"
+          npx nx build sdk
+          npm publish --workspace=@fvrvz/billing-sdk --access public || echo "Version already published"

@@ -1,0 +1,35 @@
+{
+  "name": "web",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "sourceRoot": "apps/web/src",
+  "targets": {
+    "typecheck": {
+      "command": "tsc --noEmit",
+      "options": {
+        "cwd": "apps/web"
+      }
+    },
+    "build": {
+      "dependsOn": ["^build"],
+      "outputs": ["{projectRoot}/dist"],
+      "command": "npx tsc --noEmit && npx vite build",
+      "options": {
+        "cwd": "apps/web"
+      }
+    },
+    "dev": {
+      "command": "npx vite",
+      "options": {
+        "cwd": "apps/web"
+      }
+    },
+    "deploy": {
+      "dependsOn": ["build"],
+      "command": "npx --yes wrangler@4 deploy",
+      "options": {
+        "cwd": "apps/web"
+      }
+    }
+  }
+}

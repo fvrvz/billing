@@ -1,6 +1,8 @@
 node_modules/
 dist/
-web/dist/
+apps/web/dist/
+packages/sdk/dist/
+.nx/
 .wrangler/
 .dev.vars
 *.log
