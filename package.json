@@ -1,0 +1,19 @@
+{
+  "name": "pay-service",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc --noEmit",
+    "migrate:remote": "wrangler d1 migrations apply pay-service-db --remote"
+  },
+  "dependencies": {
+    "hono": "^4.7.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261201.1",
+    "typescript": "^5.8.0",
+    "wrangler": "^4.171.0"
+  }
+}

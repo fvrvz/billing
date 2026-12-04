@@ -1,0 +1,42 @@
+name = "pay-api"
+main = "src/index.ts"
+compatibility_date = "2026-05-01"
+
+[vars]
+UPI_NAME = "Faraaz Pay"
+USD_TO_INR_RATE = "85"
+
+[triggers]
+crons = ["0 3 * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "pay-service-db"
+database_id = "cc1dc583-a336-433f-9a44-d827b16644ce"
+migrations_dir = "migrations"
+
+[[secrets_store_secrets]]
+binding = "PAYPAL_ENV"
+store_id = "8f5b2301a3844c98a2c5ec17c179b5c4"
+secret_name = "PAYPAL_ENV"
+
+[[secrets_store_secrets]]
+binding = "BILLING_ADMIN_KEY"
+store_id = "8f5b2301a3844c98a2c5ec17c179b5c4"
+secret_name = "BILLING_ADMIN_KEY"
+
+# Uncomment after adding these secrets to default_secrets_store:
+# [[secrets_store_secrets]]
+# binding = "PAYPAL_CLIENT_ID"
+# store_id = "8f5b2301a3844c98a2c5ec17c179b5c4"
+# secret_name = "PAYPAL_CLIENT_ID"
+#
+# [[secrets_store_secrets]]
+# binding = "PAYPAL_CLIENT_SECRET"
+# store_id = "8f5b2301a3844c98a2c5ec17c179b5c4"
+# secret_name = "PAYPAL_CLIENT_SECRET"
+#
+# [[secrets_store_secrets]]
+# binding = "UPI_ID"
+# store_id = "8f5b2301a3844c98a2c5ec17c179b5c4"
+# secret_name = "UPI_ID"
