@@ -33,10 +33,44 @@ app.get('/api/plans', async (c) => {
     ? c.env.DB.prepare('SELECT * FROM plans WHERE app_id = ? AND is_active = 1 ORDER BY price_usd ASC').bind(appId)
     : c.env.DB.prepare('SELECT * FROM plans WHERE is_active = 1 ORDER BY app_id, price_usd ASC');
   const [{ results }, fx] = await Promise.all([
-    query.all(),
+    query.all<{
+      id: string;
+      app_id: string;
+      plan_code: string;
+      name: string;
+      price_usd: number;
+      price_inr: number | null;
+      duration_days: number;
+      is_active: number;
+      description?: string | null;
+      features_json?: string | null;
+    }>(),
     getRealtimeUsdToInrRate(Number(c.env.USD_TO_INR_RATE || 85)),
   ]);
-  return c.json({ plans: results, usdToInrRate: fx.rate, fxSource: fx.source });
+
+  const plans = results.map((p) => {
+    let features: string[] = [];
+    if (p.features_json) {
+      try {
+        const parsed = JSON.parse(p.features_json) as unknown;
+        if (Array.isArray(parsed)) {
+          features = parsed.filter((item): item is string => typeof item === 'string');
+        }
+      } catch {
+        features = [];
+      }
+    }
+    const effectivePriceInr = p.price_inr ?? Math.round(p.price_usd * fx.rate);
+    return {
+      ...p,
+      features,
+      effective_price_inr: effectivePriceInr,
+      pricing_mode: p.price_inr !== null ? 'fixed_inr' : 'realtime_fx',
+    };
+  });
+
+  c.header('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
+  return c.json({ plans, usdToInrRate: fx.rate, fxSource: fx.source });
 });
 
 app.get('/api/subscriptions/:appId/:tenantId', async (c) => {

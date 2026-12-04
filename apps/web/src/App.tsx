@@ -57,6 +57,7 @@ export function App() {
   const [subscriptions, setSubscriptions] = useState<SubscriptionRow[]>([]);
   const [apps, setApps] = useState<Array<{ id: string; name: string; webhook_url?: string | null }>>([]);
   const [plans, setPlans] = useState<PlanRow[]>([]);
+  const [usdToInrRate, setUsdToInrRate] = useState<number>(85);
   const [webhooks, setWebhooks] = useState<WebhookDeliveryRow[]>([]);
 
   const notify = (msg: string) => {
@@ -69,18 +70,18 @@ export function App() {
       if (!key) return;
       setLoading(true);
       try {
-        const [ov, payRes, subRes, whRes] = await Promise.all([
+        const [ov, payRes, subRes, whRes, planRes, fxRes] = await Promise.all([
           billingApi.getOverview(key),
           billingApi.listPayments(key),
           billingApi.listSubscriptions(key),
           billingApi.listWebhooks(key),
+          billingApi.listAdminPlans(key),
+          billingApi.getFxRate().catch(() => ({ rate: 85, source: 'fallback', updatedAt: '' })),
         ]);
         setOverview(ov);
         setApps(ov.apps ?? []);
-        const planLists = await Promise.all(
-          (ov.apps ?? []).map((a) => billingApi.listPublicPlans(a.id).then((r) => r.plans)),
-        );
-        setPlans(planLists.flat());
+        setPlans(planRes.plans ?? []);
+        if (fxRes.rate > 0) setUsdToInrRate(fxRes.rate);
         setPayments(payRes.payments ?? []);
         setSubscriptions(subRes.subscriptions ?? []);
         setWebhooks(whRes.deliveries ?? []);
@@ -293,6 +294,7 @@ export function App() {
             apps={apps}
             plans={plans}
             webhooks={webhooks}
+            usdToInrRate={usdToInrRate}
             dark={dark}
             onSaveApp={async (payload) => {
               await billingApi.saveApp(adminKey, payload);
@@ -302,6 +304,11 @@ export function App() {
             onSavePlan={async (payload) => {
               await billingApi.savePlan(adminKey, payload);
               notify('Plan saved');
+              await refreshAll(adminKey);
+            }}
+            onUpdatePlan={async (planId, payload) => {
+              await billingApi.updatePlan(adminKey, planId, payload);
+              notify('Plan updated & synced');
               await refreshAll(adminKey);
             }}
             onRetryWebhook={async (id) => {

@@ -51,7 +51,11 @@ export interface PlanRow {
   name: string;
   price_usd: number;
   price_inr: number | null;
+  effective_price_inr?: number;
   duration_days: number;
+  description?: string | null;
+  features_json?: string | null;
+  features?: string[];
   is_active: number;
 }
 
@@ -135,6 +139,10 @@ export const billingApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  listAdminPlans: (key: string, appId = '') => {
+    const q = appId ? `?appId=${encodeURIComponent(appId)}` : '';
+    return req<{ plans: PlanRow[] }>(`/api/admin/plans${q}`, key);
+  },
   savePlan: (
     key: string,
     payload: {
@@ -144,12 +152,33 @@ export const billingApi = {
       priceUsd: number;
       priceInr?: number | null;
       durationDays: number;
+      description?: string | null;
+      features?: string[];
+      isActive?: boolean;
     },
   ) =>
     req<{ ok: boolean }>('/api/admin/plans', key, {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  updatePlan: (
+    key: string,
+    planId: string,
+    payload: {
+      name?: string;
+      priceUsd?: number;
+      priceInr?: number | null;
+      durationDays?: number;
+      description?: string | null;
+      features?: string[];
+      isActive?: boolean;
+    },
+  ) =>
+    req<{ ok: boolean }>(`/api/admin/plans/${encodeURIComponent(planId)}`, key, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  getFxRate: () => req<{ rate: number; source: string; updatedAt: string }>('/api/fx/usd-inr'),
   runCron: (key: string) =>
     req<{ ok: boolean; summary: { expiredCount: number; remindedCount: number } }>(
       '/api/admin/cron/run',
