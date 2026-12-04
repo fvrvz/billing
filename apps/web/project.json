@@ -23,13 +23,6 @@
       "options": {
         "cwd": "apps/web"
       }
-    },
-    "deploy": {
-      "dependsOn": ["build"],
-      "command": "npx --yes wrangler@4 deploy",
-      "options": {
-        "cwd": "apps/web"
-      }
     }
   }
 }
