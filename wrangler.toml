@@ -25,18 +25,17 @@ binding = "BILLING_ADMIN_KEY"
 store_id = "8f5b2301a3844c98a2c5ec17c179b5c4"
 secret_name = "BILLING_ADMIN_KEY"
 
-# Uncomment after adding these secrets to default_secrets_store:
-# [[secrets_store_secrets]]
-# binding = "PAYPAL_CLIENT_ID"
-# store_id = "8f5b2301a3844c98a2c5ec17c179b5c4"
-# secret_name = "PAYPAL_CLIENT_ID"
-#
-# [[secrets_store_secrets]]
-# binding = "PAYPAL_CLIENT_SECRET"
-# store_id = "8f5b2301a3844c98a2c5ec17c179b5c4"
-# secret_name = "PAYPAL_CLIENT_SECRET"
-#
-# [[secrets_store_secrets]]
-# binding = "UPI_ID"
-# store_id = "8f5b2301a3844c98a2c5ec17c179b5c4"
-# secret_name = "UPI_ID"
+[[secrets_store_secrets]]
+binding = "PAYPAL_CLIENT_ID"
+store_id = "8f5b2301a3844c98a2c5ec17c179b5c4"
+secret_name = "PAYPAL_CLIENT_ID"
+
+[[secrets_store_secrets]]
+binding = "PAYPAL_CLIENT_SECRET"
+store_id = "8f5b2301a3844c98a2c5ec17c179b5c4"
+secret_name = "PAYPAL_CLIENT_SECRET"
+
+[[secrets_store_secrets]]
+binding = "UPI_ID"
+store_id = "8f5b2301a3844c98a2c5ec17c179b5c4"
+secret_name = "UPI_ID"
