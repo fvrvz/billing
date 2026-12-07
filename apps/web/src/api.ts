@@ -1,6 +1,8 @@
 export const API_BASE =
   (import.meta.env.VITE_PAY_API_URL as string | undefined) ||
-  'https://pay-api.codefaraaz.workers.dev';
+  (typeof window !== 'undefined' && window.location.hostname === 'billing.byfaraaz.com'
+    ? ''
+    : 'https://pay-api.codefaraaz.workers.dev');
 
 export interface OverviewResponse {
   kpis: {
