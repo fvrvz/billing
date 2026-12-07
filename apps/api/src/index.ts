@@ -20,7 +20,7 @@ function isAllowedCorsOrigin(origin: string, allowedList?: string): string | nul
     return allowed.includes(origin) ? origin : null;
   }
   if (
-    /^https:\/\/([a-z0-9-]+\.)?(fvrvz\.dev|codefaraaz\.workers\.dev|pages\.dev)$/i.test(origin) ||
+    /^https:\/\/([a-z0-9-]+\.)?(fvrvz\.dev|byfaraaz\.com|codefaraaz\.workers\.dev|pages\.dev)$/i.test(origin) ||
     /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)
   ) {
     return origin;
