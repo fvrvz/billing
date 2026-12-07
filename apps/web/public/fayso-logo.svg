@@ -22,9 +22,14 @@
     .wordmark {
       fill: #162031;
     }
+    @media (prefers-color-scheme: dark) {
+      .wordmark {
+        fill: #f8fafc;
+      }
+    }
   </style>
 
-  <!-- New icon: orbital ring with comet spark -->
+  <!-- Orbital ring with comet spark -->
   <g transform="translate(0,0)">
     <circle cx="24" cy="24" r="17" fill="none" stroke="url(#orbA)" stroke-width="4" opacity="0.95" />
     <path d="M10 26c5 8 18 9 26 1" fill="none" stroke="url(#orbB)" stroke-width="4" stroke-linecap="round" />
@@ -32,9 +37,9 @@
     <path d="M16 15c2-3 6-5 10-5" fill="none" stroke="#67e8f9" stroke-width="2.5" stroke-linecap="round" opacity="0.9" />
   </g>
 
-  <!-- Wordmark: fully new typographic treatment -->
+  <!-- Wordmark -->
   <g transform="translate(56,0)">
-    <text x="0" y="31" font-family="Segoe UI, Inter, sans-serif" font-size="28" font-weight="800" letter-spacing="0.2" class="wordmark" stroke="#ffffff" stroke-opacity="0.25" stroke-width="0.35">FaySo</text>
+    <text x="0" y="31" font-family="Segoe UI, Inter, sans-serif" font-size="28" font-weight="800" letter-spacing="0.2" class="wordmark">FaySo</text>
     <rect x="2" y="35" width="62" height="3" rx="2" fill="url(#orbA)" opacity="0.9" />
   </g>
 </svg>
