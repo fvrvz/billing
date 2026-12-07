@@ -1,5 +1,7 @@
 import type {
   AdminRenewPayload,
+  BillingSecretBinding,
+  LivePlansResponse,
   PayPayment,
   PayPlan,
   PaySubscription,
@@ -8,6 +10,14 @@ import type {
   UpiIntentPayload,
   UpiIntentResponse,
 } from './types.js';
+
+export async function readBillingSecret(
+  val: string | BillingSecretBinding | undefined,
+): Promise<string | undefined> {
+  if (!val) return undefined;
+  if (typeof val === 'string') return val;
+  return await val.get();
+}
 
 export interface BillingClientOptions {
   baseUrl?: string;
@@ -43,7 +53,7 @@ export class BillingClient {
     };
     if (requireAdmin) {
       if (!this.adminKey) throw new Error('BillingClient adminKey is required for admin calls');
-      headers['X-Billing-Admin-Key'] = this.adminKey;
+      headers['X-Admin-Key'] = this.adminKey;
     }
     const res = await fetch(`${this.baseUrl}${path}`, { ...init, headers });
     const data = (await res.json().catch(() => ({}))) as { error?: string } & T;
@@ -55,10 +65,8 @@ export class BillingClient {
     return `${this.hostedCheckoutBaseUrl}/pay/${encodeURIComponent(appId)}/${encodeURIComponent(tenantId)}`;
   }
 
-  listPlans(appId: string): Promise<{ plans: PayPlan[]; usdToInrRate: number; fxSource: string }> {
-    return this.json<{ plans: PayPlan[]; usdToInrRate: number; fxSource: string }>(
-      `/api/plans?appId=${encodeURIComponent(appId)}`,
-    );
+  listPlans(appId: string): Promise<LivePlansResponse> {
+    return this.json<LivePlansResponse>(`/api/plans?appId=${encodeURIComponent(appId)}`);
   }
 
   getFxRate(): Promise<{ rate: number; source: string; updatedAt: string }> {
