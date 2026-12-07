@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import QRCode from 'qrcode';
 import { CheckCircle2, CreditCard, QrCode, ShieldCheck } from 'lucide-preact';
 import { billingApi, type PlanRow } from '../api';
+import { FaysoLogo } from './FaysoLogo';
 
 export function HostedCheckout({ appId, tenantId }: { appId: string; tenantId: string }) {
   const [plans, setPlans] = useState<PlanRow[]>([]);
@@ -115,7 +116,7 @@ export function HostedCheckout({ appId, tenantId }: { appId: string; tenantId: s
         <div class="card-body gap-5">
           <div class="flex items-center justify-between gap-3">
             <div class="flex items-center gap-3">
-              <img src="/fayso-logo.svg" alt="FaySo Labs" class="h-8 w-auto" />
+              <FaysoLogo class="h-8 w-auto" />
               <div>
                 <span class="badge badge-primary badge-soft badge-xs uppercase font-bold">
                   {appId} Billing
