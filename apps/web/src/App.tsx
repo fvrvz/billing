@@ -4,6 +4,7 @@ import {
   LayoutDashboard,
   Lock,
   LogOut,
+  Menu,
   Moon,
   RefreshCw,
   Settings,
@@ -79,6 +80,26 @@ export function App() {
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
+  const [overview, setOverview] = useState<OverviewResponse | null>(null);
+  const [payments, setPayments] = useState<PaymentRow[]>([]);
+  const [subscriptions, setSubscriptions] = useState<SubscriptionRow[]>([]);
+  const [apps, setApps] = useState<Array<{ id: string; name: string; webhook_url?: string | null }>>([]);
+  const [plans, setPlans] = useState<PlanRow[]>([]);
+  const [usdToInrRate, setUsdToInrRate] = useState<number>(85);
+  const [webhooks, setWebhooks] = useState<WebhookDeliveryRow[]>([]);
+
+  useEffect(() => {
+    try {
+      const themeName = dark ? 'dark' : 'light';
+      localStorage.setItem(THEME_STORAGE, themeName);
+      document.documentElement.setAttribute('data-theme', themeName);
+      document.documentElement.classList.toggle('dark', dark);
+      document.documentElement.style.colorScheme = themeName;
+    } catch {
+      // ignore storage errors
+    }
+  }, [dark]);
+
   useEffect(() => {
     cleanupLegacyStorage();
     billingApi
@@ -96,61 +117,40 @@ export function App() {
       });
   }, []);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(THEME_STORAGE, dark ? 'dark' : 'light');
-      document.documentElement.classList.toggle('dark', dark);
-      document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
-    } catch {
-      // ignore storage errors
-    }
-  }, [dark]);
-
-  const [overview, setOverview] = useState<OverviewResponse | null>(null);
-  const [payments, setPayments] = useState<PaymentRow[]>([]);
-  const [subscriptions, setSubscriptions] = useState<SubscriptionRow[]>([]);
-  const [apps, setApps] = useState<Array<{ id: string; name: string; webhook_url?: string | null }>>([]);
-  const [plans, setPlans] = useState<PlanRow[]>([]);
-  const [usdToInrRate, setUsdToInrRate] = useState<number>(85);
-  const [webhooks, setWebhooks] = useState<WebhookDeliveryRow[]>([]);
-
   const notify = (msg: string) => {
     setToast(msg);
     window.setTimeout(() => setToast(null), 3500);
   };
 
-  const refreshAll = useCallback(
-    async (key: string) => {
-      if (!key) return;
-      setLoading(true);
-      try {
-        const [ov, payRes, subRes, whRes, planRes, fxRes] = await Promise.all([
-          billingApi.getOverview(key),
-          billingApi.listPayments(key),
-          billingApi.listSubscriptions(key),
-          billingApi.listWebhooks(key),
-          billingApi.listAdminPlans(key),
-          billingApi.getFxRate().catch(() => ({ rate: 85, source: 'fallback', updatedAt: '' })),
-        ]);
-        setOverview(ov);
-        setApps(ov.apps ?? []);
-        setPlans(planRes.plans ?? []);
-        if (fxRes.rate > 0) setUsdToInrRate(fxRes.rate);
-        setPayments(payRes.payments ?? []);
-        setSubscriptions(subRes.subscriptions ?? []);
-        setWebhooks(whRes.deliveries ?? []);
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Failed to load billing data';
-        notify(msg);
-        if (msg.toLowerCase().includes('unauthorized') || msg.includes('401')) {
-          setAdminEmail(null);
-        }
-      } finally {
-        setLoading(false);
+  const refreshAll = useCallback(async (key: string) => {
+    if (!key) return;
+    setLoading(true);
+    try {
+      const [ov, payRes, subRes, whRes, planRes, fxRes] = await Promise.all([
+        billingApi.getOverview(key),
+        billingApi.listPayments(key),
+        billingApi.listSubscriptions(key),
+        billingApi.listWebhooks(key),
+        billingApi.listAdminPlans(key),
+        billingApi.getFxRate().catch(() => ({ rate: 85, source: 'fallback', updatedAt: '' })),
+      ]);
+      setOverview(ov);
+      setApps(ov.apps ?? []);
+      setPlans(planRes.plans ?? []);
+      if (fxRes.rate > 0) setUsdToInrRate(fxRes.rate);
+      setPayments(payRes.payments ?? []);
+      setSubscriptions(subRes.subscriptions ?? []);
+      setWebhooks(whRes.deliveries ?? []);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to load billing data';
+      notify(msg);
+      if (msg.toLowerCase().includes('unauthorized') || msg.includes('401')) {
+        setAdminEmail(null);
       }
-    },
-    [],
-  );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     if (adminKey) void refreshAll(adminKey);
@@ -183,93 +183,87 @@ export function App() {
 
   if (checkingSession) {
     return (
-      <div
-        class={`min-h-screen flex items-center justify-center p-4 ${
-          dark ? 'bg-slate-950 text-slate-300' : 'bg-slate-50 text-slate-600'
-        }`}
-      >
-        <div class="text-xs font-medium">Checking admin session...</div>
+      <div class="min-h-screen bg-base-200 flex items-center justify-center p-4">
+        <div class="flex flex-col items-center gap-3">
+          <span class="loading loading-spinner loading-lg text-primary" />
+          <span class="text-sm text-base-content/70">Checking admin session...</span>
+        </div>
       </div>
     );
   }
 
   if (!adminKey) {
     return (
-      <div
-        class={`min-h-screen flex items-center justify-center p-4 ${
-          dark ? 'bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-900'
-        }`}
-      >
-        <form
-          onSubmit={(e) => void handleLogin(e)}
-          class={`w-full max-w-sm rounded-3xl border p-6 space-y-4 shadow-2xl animate-enter ${
-            dark ? 'border-slate-800 bg-slate-900' : 'border-slate-200 bg-white'
-          }`}
-        >
-          <div class="flex items-center justify-between gap-2.5">
-            <div class="flex items-center gap-2.5">
-              <div class="w-9 h-9 rounded-xl bg-blue-600/20 text-blue-500 flex items-center justify-center">
-                <Lock class="w-5 h-5" />
-              </div>
-              <div>
-                <h1 class="text-base font-bold">FVRVZ Billing Admin</h1>
-                <p class={`text-xs ${dark ? 'text-slate-400' : 'text-slate-500'}`}>
-                  Sign in to Billing Control
-                </p>
-              </div>
+      <div class="min-h-screen bg-base-200 flex items-center justify-center p-4">
+        <div class="card w-full max-w-sm bg-base-100 shadow-2xl border border-base-300 animate-enter">
+          <form onSubmit={(e) => void handleLogin(e)} class="card-body gap-4">
+            <div class="flex items-center justify-between gap-2">
+              <img src="/fayso-logo.svg" alt="FaySo Labs" class="h-9 w-auto" />
+              <button
+                type="button"
+                onClick={() => setDark((d) => !d)}
+                class="btn btn-ghost btn-sm btn-circle"
+                title="Toggle Theme"
+              >
+                {dark ? <Sun class="w-4 h-4" /> : <Moon class="w-4 h-4" />}
+              </button>
             </div>
+
+            <div>
+              <h1 class="card-title text-lg">FaySo Labs Billing</h1>
+              <p class="text-xs text-base-content/60">Sign in to Central Payment Control</p>
+            </div>
+
+            {loginError && (
+              <div role="alert" class="alert alert-error text-xs py-2">
+                <span>{loginError}</span>
+              </div>
+            )}
+
+            <label class="form-control w-full">
+              <div class="label py-1">
+                <span class="label-text text-xs font-medium">Admin Email</span>
+              </div>
+              <input
+                type="email"
+                required
+                autoComplete="username"
+                value={emailInput}
+                onInput={(e) => setEmailInput((e.target as HTMLInputElement).value)}
+                placeholder="admin@byfaraaz.com"
+                class="input input-bordered input-sm w-full"
+              />
+            </label>
+
+            <label class="form-control w-full">
+              <div class="label py-1">
+                <span class="label-text text-xs font-medium">Admin Password</span>
+              </div>
+              <input
+                type="password"
+                required
+                autoComplete="current-password"
+                value={passwordInput}
+                onInput={(e) => setPasswordInput((e.target as HTMLInputElement).value)}
+                placeholder="Enter password"
+                class="input input-bordered input-sm w-full"
+              />
+            </label>
+
             <button
-              type="button"
-              onClick={() => setDark((d) => !d)}
-              class={`p-2 rounded-xl cursor-pointer ${
-                dark ? 'hover:bg-slate-800 text-slate-300' : 'hover:bg-slate-100 text-slate-600'
-              }`}
-              title="Toggle Theme"
+              type="submit"
+              disabled={loggingIn}
+              class="btn btn-primary btn-sm w-full mt-1"
             >
-              {dark ? <Sun class="w-4 h-4" /> : <Moon class="w-4 h-4" />}
+              {loggingIn ? (
+                <span class="loading loading-spinner loading-xs" />
+              ) : (
+                <Lock class="w-3.5 h-3.5" />
+              )}
+              <span>{loggingIn ? 'Signing in...' : 'Sign In'}</span>
             </button>
-          </div>
-          {loginError && (
-            <div class="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-400">
-              {loginError}
-            </div>
-          )}
-          <div class="space-y-3">
-            <input
-              type="email"
-              required
-              autoComplete="username"
-              value={emailInput}
-              onInput={(e) => setEmailInput((e.target as HTMLInputElement).value)}
-              placeholder="Admin Email"
-              class={`w-full px-3.5 py-2.5 rounded-xl border text-xs outline-none ${
-                dark
-                  ? 'border-slate-700 bg-slate-950 text-white'
-                  : 'border-slate-300 bg-slate-50 text-slate-900'
-              }`}
-            />
-            <input
-              type="password"
-              required
-              autoComplete="current-password"
-              value={passwordInput}
-              onInput={(e) => setPasswordInput((e.target as HTMLInputElement).value)}
-              placeholder="Admin Password"
-              class={`w-full px-3.5 py-2.5 rounded-xl border text-xs outline-none ${
-                dark
-                  ? 'border-slate-700 bg-slate-950 text-white'
-                  : 'border-slate-300 bg-slate-50 text-slate-900'
-              }`}
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={loggingIn}
-            class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
-          >
-            {loggingIn ? 'Signing in...' : 'Sign In'}
-          </button>
-        </form>
+          </form>
+        </div>
       </div>
     );
   }
@@ -281,187 +275,216 @@ export function App() {
     { id: 'apps', label: 'Apps & Plans', icon: Settings },
   ];
 
-  const shellCls = dark ? 'bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-900';
-  const sidebarCls = dark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200';
+  const closeMobileDrawer = () => {
+    const toggle = document.getElementById('billing-drawer-toggle') as HTMLInputElement | null;
+    if (toggle) toggle.checked = false;
+  };
 
   return (
-    <div class={`min-h-screen flex flex-col md:flex-row ${shellCls}`}>
-      <aside class={`hidden md:flex md:w-60 md:flex-col border-r p-4 justify-between ${sidebarCls}`}>
-        <div class="space-y-6">
-          <div class="px-2">
-            <div class="text-sm font-extrabold tracking-tight">FVRVZ Billing</div>
-            <div class="text-[11px] text-slate-400 truncate" title={adminEmail || undefined}>
-              {adminEmail || 'Central Payment Control'}
+    <div class="drawer lg:drawer-open min-h-screen bg-base-200 text-base-content">
+      <input id="billing-drawer-toggle" type="checkbox" class="drawer-toggle" />
+
+      <div class="drawer-content flex flex-col min-w-0">
+        <div class="navbar bg-base-100 border-b border-base-300 sticky top-0 z-30 px-3 lg:px-6">
+          <div class="flex-none lg:hidden">
+            <label htmlFor="billing-drawer-toggle" class="btn btn-square btn-ghost btn-sm" aria-label="Open menu">
+              <Menu class="w-5 h-5" />
+            </label>
+          </div>
+          <div class="flex-1 flex items-center gap-3 min-w-0">
+            <img src="/fayso-logo.svg" alt="FaySo Labs" class="h-7 w-auto lg:hidden" />
+            <div class="min-w-0">
+              <div class="text-sm font-bold truncate">
+                {navItems.find((n) => n.id === tab)?.label ?? 'Billing'}
+              </div>
+              <div class="text-[11px] text-base-content/60 hidden sm:block">
+                FaySo Labs Billing · 1 USD = ₹{usdToInrRate}
+              </div>
             </div>
           </div>
-          <nav class="space-y-1">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const active = tab === item.id;
-              return (
-                <button
-                  type="button"
-                  key={item.id}
-                  onClick={() => setTab(item.id)}
-                  class={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold cursor-pointer transition-colors ${
-                    active
-                      ? 'bg-blue-600 text-white'
-                      : dark
-                        ? 'text-slate-300 hover:bg-slate-800'
-                        : 'text-slate-600 hover:bg-slate-100'
-                  }`}
-                >
-                  <Icon class="w-4 h-4" />
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
-          </nav>
-        </div>
-
-        <div class="flex items-center justify-between pt-4 border-t border-slate-800/60">
-          <button
-            type="button"
-            onClick={() => setDark(!dark)}
-            class="p-2 rounded-xl hover:bg-slate-800/40 cursor-pointer"
-            title="Toggle Theme"
-          >
-            {dark ? <Sun class="w-4 h-4" /> : <Moon class="w-4 h-4" />}
-          </button>
-          <button
-            type="button"
-            onClick={() => void refreshAll(adminKey)}
-            class="p-2 rounded-xl hover:bg-slate-800/40 cursor-pointer"
-            title="Refresh"
-          >
-            <RefreshCw class={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-          </button>
-          <button
-            type="button"
-            onClick={logout}
-            class="p-2 rounded-xl text-rose-500 hover:bg-rose-500/10 cursor-pointer"
-            title="Sign Out"
-          >
-            <LogOut class="w-4 h-4" />
-          </button>
-        </div>
-      </aside>
-
-      <header class={`md:hidden flex items-center justify-between px-4 py-3 border-b ${sidebarCls}`}>
-        <span class="text-sm font-extrabold">FVRVZ Billing</span>
-        <div class="flex items-center gap-1.5">
-          <button type="button" onClick={() => setDark(!dark)} class="p-2 rounded-lg">
-            {dark ? <Sun class="w-4 h-4" /> : <Moon class="w-4 h-4" />}
-          </button>
-          <button type="button" onClick={() => void refreshAll(adminKey)} class="p-2 rounded-lg">
-            <RefreshCw class={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-          </button>
-          <button type="button" onClick={logout} class="p-2 rounded-lg text-rose-500">
-            <LogOut class="w-4 h-4" />
-          </button>
-        </div>
-      </header>
-
-      <main class="flex-1 p-4 md:p-6 pb-24 md:pb-8 max-w-6xl w-full mx-auto">
-        {toast && (
-          <div class="mb-4 rounded-xl border border-blue-500/40 bg-blue-500/15 px-4 py-2.5 text-xs font-medium text-blue-400">
-            {toast}
-          </div>
-        )}
-
-        {tab === 'overview' && (
-          <OverviewTab
-            data={overview}
-            loading={loading}
-            dark={dark}
-            onRunCron={async () => {
-              const res = await billingApi.runCron(adminKey);
-              notify(
-                `Expiry check done: ${res.summary.expiredCount} expired, ${res.summary.remindedCount} expiring soon`,
-              );
-              await refreshAll(adminKey);
-            }}
-            onOpenTab={(next) => setTab(next)}
-          />
-        )}
-
-        {tab === 'payments' && (
-          <PaymentsTab
-            payments={payments}
-            dark={dark}
-            onVerify={async (id, approved) => {
-              await billingApi.verifyPayment(adminKey, id, approved);
-              notify(approved ? 'Payment approved & subscription activated' : 'Payment rejected');
-              await refreshAll(adminKey);
-            }}
-          />
-        )}
-
-        {tab === 'subscriptions' && (
-          <SubscriptionsTab
-            subscriptions={subscriptions}
-            apps={apps}
-            plans={plans}
-            loading={loading}
-            dark={dark}
-            onRenew={async (payload) => {
-              await billingApi.renewSubscription(adminKey, payload);
-              notify('Subscription updated');
-              await refreshAll(adminKey);
-            }}
-          />
-        )}
-
-        {tab === 'apps' && (
-          <AppsPlansTab
-            apps={apps}
-            plans={plans}
-            webhooks={webhooks}
-            usdToInrRate={usdToInrRate}
-            dark={dark}
-            onSaveApp={async (payload) => {
-              await billingApi.saveApp(adminKey, payload);
-              notify('App saved');
-              await refreshAll(adminKey);
-            }}
-            onSavePlan={async (payload) => {
-              await billingApi.savePlan(adminKey, payload);
-              notify('Plan saved');
-              await refreshAll(adminKey);
-            }}
-            onUpdatePlan={async (planId, payload) => {
-              await billingApi.updatePlan(adminKey, planId, payload);
-              notify('Plan updated & synced');
-              await refreshAll(adminKey);
-            }}
-            onRetryWebhook={async (id) => {
-              await billingApi.retryWebhook(adminKey, id);
-              notify('Webhook retried');
-              await refreshAll(adminKey);
-            }}
-          />
-        )}
-      </main>
-
-      <nav class={`md:hidden fixed bottom-0 inset-x-0 border-t grid grid-cols-4 ${sidebarCls}`}>
-        {navItems.map((item) => {
-          const Icon = item.icon;
-          const active = tab === item.id;
-          return (
+          <div class="flex-none flex items-center gap-1">
+            {adminEmail && (
+              <span class="badge badge-ghost badge-sm hidden md:inline-flex font-mono">
+                {adminEmail}
+              </span>
+            )}
             <button
               type="button"
-              key={item.id}
-              onClick={() => setTab(item.id)}
-              class={`flex flex-col items-center py-2.5 text-[11px] font-semibold ${
-                active ? 'text-blue-500' : 'text-slate-400'
-              }`}
+              onClick={() => setDark((d) => !d)}
+              class="btn btn-ghost btn-sm btn-circle"
+              title="Toggle Theme"
             >
-              <Icon class="w-4 h-4 mb-0.5" />
-              <span>{item.label}</span>
+              {dark ? <Sun class="w-4 h-4" /> : <Moon class="w-4 h-4" />}
             </button>
-          );
-        })}
-      </nav>
+            <button
+              type="button"
+              onClick={() => void refreshAll(adminKey)}
+              class="btn btn-ghost btn-sm btn-circle"
+              title="Refresh"
+            >
+              <RefreshCw class={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            </button>
+            <button
+              type="button"
+              onClick={logout}
+              class="btn btn-ghost btn-sm btn-circle text-error lg:hidden"
+              title="Sign Out"
+            >
+              <LogOut class="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        <main class="flex-1 p-4 md:p-6 pb-24 lg:pb-8 max-w-7xl w-full mx-auto">
+          {tab === 'overview' && (
+            <OverviewTab
+              data={overview}
+              loading={loading}
+              onRunCron={async () => {
+                const res = await billingApi.runCron(adminKey);
+                notify(
+                  `Expiry cron checked: ${res.summary.expiredCount} expired, ${res.summary.remindedCount} notified`,
+                );
+                await refreshAll(adminKey);
+              }}
+              onOpenTab={(next) => setTab(next)}
+            />
+          )}
+
+          {tab === 'payments' && (
+            <PaymentsTab
+              payments={payments}
+              onVerify={async (id, approved) => {
+                await billingApi.verifyPayment(adminKey, id, approved);
+                notify(approved ? 'Payment approved & subscription activated' : 'Payment rejected');
+                await refreshAll(adminKey);
+              }}
+            />
+          )}
+
+          {tab === 'subscriptions' && (
+            <SubscriptionsTab
+              subscriptions={subscriptions}
+              apps={apps}
+              plans={plans}
+              loading={loading}
+              onRenew={async (payload) => {
+                await billingApi.renewSubscription(adminKey, payload);
+                notify(`Updated ${payload.appId}/${payload.tenantId}`);
+                await refreshAll(adminKey);
+              }}
+            />
+          )}
+
+          {tab === 'apps' && (
+            <AppsPlansTab
+              apps={apps}
+              plans={plans}
+              webhooks={webhooks}
+              usdToInrRate={usdToInrRate}
+              onSaveApp={async (payload) => {
+                await billingApi.saveApp(adminKey, payload);
+                notify(`Saved app ${payload.id}`);
+                await refreshAll(adminKey);
+              }}
+              onSavePlan={async (payload) => {
+                await billingApi.savePlan(adminKey, payload);
+                notify(`Saved plan ${payload.planCode}`);
+                await refreshAll(adminKey);
+              }}
+              onUpdatePlan={async (planId, payload) => {
+                await billingApi.updatePlan(adminKey, planId, payload);
+                notify('Plan updated & synced live');
+                await refreshAll(adminKey);
+              }}
+              onRetryWebhook={async (id) => {
+                await billingApi.retryWebhook(adminKey, id);
+                notify('Webhook retried');
+                await refreshAll(adminKey);
+              }}
+            />
+          )}
+        </main>
+
+        <div class="dock dock-sm lg:hidden border-t border-base-300 bg-base-100 z-30">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const active = tab === item.id;
+            return (
+              <button
+                type="button"
+                key={item.id}
+                onClick={() => setTab(item.id)}
+                class={active ? 'dock-active text-primary' : ''}
+              >
+                <Icon class="w-4 h-4" />
+                <span class="dock-label">{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div class="drawer-side z-40">
+        <label htmlFor="billing-drawer-toggle" aria-label="close sidebar" class="drawer-overlay" />
+        <aside class="bg-base-100 border-r border-base-300 w-64 min-h-full flex flex-col justify-between p-4">
+          <div class="space-y-6">
+            <div class="flex items-center gap-2.5 px-2 pt-1">
+              <img src="/fayso-logo.svg" alt="FaySo Labs" class="h-8 w-auto" />
+              <div class="min-w-0">
+                <div class="text-sm font-extrabold leading-tight">FaySo Labs</div>
+                <div class="text-[11px] text-base-content/60">Billing Console</div>
+              </div>
+            </div>
+
+            <ul class="menu menu-sm w-full gap-1 p-0">
+              {navItems.map((item) => {
+                const Icon = item.icon;
+                const active = tab === item.id;
+                return (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTab(item.id);
+                        closeMobileDrawer();
+                      }}
+                      class={active ? 'menu-active font-semibold' : 'font-medium'}
+                    >
+                      <Icon class="w-4 h-4" />
+                      <span>{item.label}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+
+          <div class="pt-4 border-t border-base-300 space-y-2">
+            {adminEmail && (
+              <div class="px-2 text-[11px] text-base-content/60 truncate" title={adminEmail}>
+                {adminEmail}
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={logout}
+              class="btn btn-ghost btn-sm text-error w-full justify-start"
+            >
+              <LogOut class="w-4 h-4" />
+              <span>Sign Out</span>
+            </button>
+          </div>
+        </aside>
+      </div>
+
+      {toast && (
+        <div class="toast toast-top toast-end z-50">
+          <div class="alert alert-info shadow-lg text-xs font-medium">
+            <span>{toast}</span>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
