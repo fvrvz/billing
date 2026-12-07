@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-label="FaySo Labs">
+  <defs>
+    <linearGradient id="orbA" x1="0" y1="0" x2="48" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#22d3ee" />
+      <stop offset="50%" stop-color="#6366f1" />
+      <stop offset="100%" stop-color="#ec4899" />
+    </linearGradient>
+    <linearGradient id="orbB" x1="8" y1="4" x2="40" y2="44" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#67e8f9" />
+      <stop offset="100%" stop-color="#a855f7" />
+    </linearGradient>
+  </defs>
+  <style>
+    .bg-badge {
+      fill: #ffffff;
+      stroke: #e2e8f0;
+    }
+    @media (prefers-color-scheme: dark) {
+      .bg-badge {
+        fill: #0f172a;
+        stroke: #1e293b;
+      }
+    }
+  </style>
+  <rect x="2" y="2" width="44" height="44" rx="12" class="bg-badge" stroke-width="1.5" />
+  <circle cx="24" cy="24" r="14" fill="none" stroke="url(#orbA)" stroke-width="3.6" opacity="0.95" />
+  <path d="M12.5 25.5c4.2 6.8 15 7.6 21.5 0.8" fill="none" stroke="url(#orbB)" stroke-width="3.6" stroke-linecap="round" />
+  <circle cx="32.5" cy="15.5" r="2.8" fill="#22d3ee" />
+  <path d="M17.5 16.5c1.7-2.5 5-4.2 8.4-4.2" fill="none" stroke="#67e8f9" stroke-width="2.2" stroke-linecap="round" opacity="0.9" />
+</svg>

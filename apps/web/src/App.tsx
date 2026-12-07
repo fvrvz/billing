@@ -24,6 +24,7 @@ import { PaymentsTab } from './components/PaymentsTab';
 import { SubscriptionsTab } from './components/SubscriptionsTab';
 import { AppsPlansTab } from './components/AppsPlansTab';
 import { HostedCheckout } from './components/HostedCheckout';
+import { FaysoLogo } from './components/FaysoLogo';
 
 type Tab = 'overview' | 'payments' | 'subscriptions' | 'apps';
 
@@ -95,6 +96,12 @@ export function App() {
       document.documentElement.setAttribute('data-theme', themeName);
       document.documentElement.classList.toggle('dark', dark);
       document.documentElement.style.colorScheme = themeName;
+      const favicon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+      if (favicon) {
+        const bg = dark ? '%230f172a' : '%23ffffff';
+        const stroke = dark ? '%231e293b' : '%23e2e8f0';
+        favicon.href = `data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'><defs><linearGradient id='a' x1='0' y1='0' x2='48' y2='48' gradientUnits='userSpaceOnUse'><stop offset='0%25' stop-color='%2322d3ee'/><stop offset='50%25' stop-color='%236366f1'/><stop offset='100%25' stop-color='%23ec4899'/></linearGradient><linearGradient id='b' x1='8' y1='4' x2='40' y2='44' gradientUnits='userSpaceOnUse'><stop offset='0%25' stop-color='%2367e8f9'/><stop offset='100%25' stop-color='%23a855f7'/></linearGradient></defs><rect x='2' y='2' width='44' height='44' rx='12' fill='${bg}' stroke='${stroke}' stroke-width='1.5'/><circle cx='24' cy='24' r='14' fill='none' stroke='url(%23a)' stroke-width='3.6'/><path d='M12.5 25.5c4.2 6.8 15 7.6 21.5 0.8' fill='none' stroke='url(%23b)' stroke-width='3.6' stroke-linecap='round'/><circle cx='32.5' cy='15.5' r='2.8' fill='%2322d3ee'/></svg>`;
+      }
     } catch {
       // ignore storage errors
     }
@@ -198,7 +205,7 @@ export function App() {
         <div class="card w-full max-w-sm bg-base-100 shadow-2xl border border-base-300 animate-enter">
           <form onSubmit={(e) => void handleLogin(e)} class="card-body gap-4">
             <div class="flex items-center justify-between gap-2">
-              <img src="/fayso-logo.svg" alt="FaySo Labs" class="h-9 w-auto" />
+              <FaysoLogo class="h-9 w-auto" />
               <button
                 type="button"
                 onClick={() => setDark((d) => !d)}
@@ -292,7 +299,7 @@ export function App() {
             </label>
           </div>
           <div class="flex-1 flex items-center gap-3 min-w-0">
-            <img src="/fayso-logo.svg" alt="FaySo Labs" class="h-7 w-auto lg:hidden" />
+            <FaysoLogo class="h-7 w-auto lg:hidden" />
             <div class="min-w-0">
               <div class="text-sm font-bold truncate">
                 {navItems.find((n) => n.id === tab)?.label ?? 'Billing'}
@@ -430,7 +437,7 @@ export function App() {
         <aside class="bg-base-100 border-r border-base-300 w-64 min-h-full flex flex-col justify-between p-4">
           <div class="space-y-6">
             <div class="flex items-center gap-2.5 px-2 pt-1">
-              <img src="/fayso-logo.svg" alt="FaySo Labs" class="h-8 w-auto" />
+              <FaysoLogo class="h-8 w-auto" />
               <div class="min-w-0">
                 <div class="text-sm font-extrabold leading-tight">FaySo Labs</div>
                 <div class="text-[11px] text-base-content/60">Billing Console</div>
