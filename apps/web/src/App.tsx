@@ -27,27 +27,15 @@ import { HostedCheckout } from './components/HostedCheckout';
 type Tab = 'overview' | 'payments' | 'subscriptions' | 'apps';
 
 const LEGACY_ADMIN_KEY_STORAGE = 'fvrvz_billing_admin_key';
-const ADMIN_SESSION_STORAGE = 'fvrvz_billing_admin_session';
+const LEGACY_ADMIN_SESSION_STORAGE = 'fvrvz_billing_admin_session';
 const THEME_STORAGE = 'fvrvz_billing_theme';
 
-interface AdminSession {
-  token: string;
-  email: string;
-}
-
-function loadAdminSession(): AdminSession | null {
+function cleanupLegacyStorage(): void {
   try {
-    // Clean up legacy localStorage secret if present
     localStorage.removeItem(LEGACY_ADMIN_KEY_STORAGE);
-    const raw = sessionStorage.getItem(ADMIN_SESSION_STORAGE);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<AdminSession>;
-    if (typeof parsed.token === 'string' && parsed.token && typeof parsed.email === 'string') {
-      return { token: parsed.token, email: parsed.email };
-    }
-    return null;
+    sessionStorage.removeItem(LEGACY_ADMIN_SESSION_STORAGE);
   } catch {
-    return null;
+    // ignore storage errors
   }
 }
 
@@ -79,8 +67,9 @@ export function App() {
     return <HostedCheckout appId={checkoutTarget.appId} tenantId={checkoutTarget.tenantId} />;
   }
 
-  const [session, setSession] = useState<AdminSession | null>(() => loadAdminSession());
-  const adminKey = session?.token ?? '';
+  const [adminEmail, setAdminEmail] = useState<string | null>(null);
+  const [checkingSession, setCheckingSession] = useState(true);
+  const adminKey = adminEmail ? 'cookie' : '';
   const [emailInput, setEmailInput] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
   const [loginError, setLoginError] = useState<string | null>(null);
@@ -89,6 +78,23 @@ export function App() {
   const [dark, setDark] = useState<boolean>(() => loadThemePreference());
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    cleanupLegacyStorage();
+    billingApi
+      .getSession()
+      .then((res) => {
+        if (res.authenticated) {
+          setAdminEmail(res.email);
+        }
+      })
+      .catch(() => {
+        setAdminEmail(null);
+      })
+      .finally(() => {
+        setCheckingSession(false);
+      });
+  }, []);
 
   useEffect(() => {
     try {
@@ -137,8 +143,7 @@ export function App() {
         const msg = err instanceof Error ? err.message : 'Failed to load billing data';
         notify(msg);
         if (msg.toLowerCase().includes('unauthorized') || msg.includes('401')) {
-          sessionStorage.removeItem(ADMIN_SESSION_STORAGE);
-          setSession(null);
+          setAdminEmail(null);
         }
       } finally {
         setLoading(false);
@@ -160,9 +165,7 @@ export function App() {
     setLoginError(null);
     try {
       const res = await billingApi.login(email, password);
-      const nextSession: AdminSession = { token: res.token, email: res.email };
-      sessionStorage.setItem(ADMIN_SESSION_STORAGE, JSON.stringify(nextSession));
-      setSession(nextSession);
+      setAdminEmail(res.email);
       setPasswordInput('');
     } catch (err) {
       setLoginError(err instanceof Error ? err.message : 'Sign-in failed');
@@ -172,11 +175,23 @@ export function App() {
   };
 
   const logout = () => {
-    sessionStorage.removeItem(ADMIN_SESSION_STORAGE);
-    localStorage.removeItem(LEGACY_ADMIN_KEY_STORAGE);
-    setSession(null);
+    void billingApi.logout().catch(() => {});
+    cleanupLegacyStorage();
+    setAdminEmail(null);
     setOverview(null);
   };
+
+  if (checkingSession) {
+    return (
+      <div
+        class={`min-h-screen flex items-center justify-center p-4 ${
+          dark ? 'bg-slate-950 text-slate-300' : 'bg-slate-50 text-slate-600'
+        }`}
+      >
+        <div class="text-xs font-medium">Checking admin session...</div>
+      </div>
+    );
+  }
 
   if (!adminKey) {
     return (
@@ -275,8 +290,8 @@ export function App() {
         <div class="space-y-6">
           <div class="px-2">
             <div class="text-sm font-extrabold tracking-tight">FVRVZ Billing</div>
-            <div class="text-[11px] text-slate-400 truncate" title={session?.email}>
-              {session?.email || 'Central Payment Control'}
+            <div class="text-[11px] text-slate-400 truncate" title={adminEmail || undefined}>
+              {adminEmail || 'Central Payment Control'}
             </div>
           </div>
           <nav class="space-y-1">

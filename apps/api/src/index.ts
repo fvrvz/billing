@@ -13,11 +13,27 @@ import { dispatchAppWebhook } from './lib/webhooks';
 
 const app = new Hono<{ Bindings: Env }>();
 
+function isAllowedCorsOrigin(origin: string, allowedList?: string): string | null {
+  if (!origin) return null;
+  if (allowedList) {
+    const allowed = allowedList.split(',').map((s) => s.trim()).filter(Boolean);
+    return allowed.includes(origin) ? origin : null;
+  }
+  if (
+    /^https:\/\/([a-z0-9-]+\.)?(fvrvz\.dev|codefaraaz\.workers\.dev|pages\.dev)$/i.test(origin) ||
+    /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)
+  ) {
+    return origin;
+  }
+  return null;
+}
+
 app.use(
   '/api/*',
   cors({
-    origin: '*',
-    allowHeaders: ['Content-Type', 'Authorization', 'X-Admin-Key'],
+    origin: (origin, c) => isAllowedCorsOrigin(origin, c.env.ADMIN_ALLOWED_ORIGINS) ?? '',
+    credentials: true,
+    allowHeaders: ['Content-Type', 'Authorization', 'X-Admin-Key', 'Cf-Access-Jwt-Assertion'],
     allowMethods: ['GET', 'POST', 'PATCH', 'OPTIONS'],
   }),
 );

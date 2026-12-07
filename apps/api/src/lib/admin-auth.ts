@@ -99,6 +99,32 @@ export async function verifyAdminToken(token: string, secret: string): Promise<A
   }
 }
 
+export const ADMIN_COOKIE_NAME = 'fvrvz_admin_session';
+
 export async function getSigningSecret(env: Env): Promise<string> {
-  return (await readSecret(env.BILLING_ADMIN_KEY)) || (await readSecret(env.ADMIN_PASSWORD));
+  return (
+    (await readSecret(env.AUTH_SECRET)) ||
+    (await readSecret(env.BILLING_ADMIN_KEY)) ||
+    (await readSecret(env.ADMIN_PASSWORD))
+  );
+}
+
+export function readCookie(cookieHeader: string | undefined, name: string): string | null {
+  if (!cookieHeader) return null;
+  for (const part of cookieHeader.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx === -1) continue;
+    const k = part.slice(0, idx).trim();
+    if (k === name) {
+      return decodeURIComponent(part.slice(idx + 1).trim());
+    }
+  }
+  return null;
+}
+
+export function buildAdminCookie(token: string | null, isHttps: boolean): string {
+  const maxAge = token ? TOKEN_TTL_SECONDS : 0;
+  const val = token ? encodeURIComponent(token) : '';
+  const sameSite = isHttps ? 'SameSite=None; Secure' : 'SameSite=Lax';
+  return `${ADMIN_COOKIE_NAME}=${val}; Path=/api/admin; HttpOnly; ${sameSite}; Max-Age=${maxAge}`;
 }

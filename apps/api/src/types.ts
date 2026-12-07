@@ -13,6 +13,10 @@ export interface Env {
   BILLING_ADMIN_KEY?: SecretStoreSecret | string;
   ADMIN_EMAIL?: SecretStoreSecret | string;
   ADMIN_PASSWORD?: SecretStoreSecret | string;
+  AUTH_SECRET?: SecretStoreSecret | string;
+  CF_ACCESS_TEAM_DOMAIN?: string;
+  CF_ACCESS_AUD?: string;
+  ADMIN_ALLOWED_ORIGINS?: string;
 }
 
 export async function readSecret(
