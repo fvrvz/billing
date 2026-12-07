@@ -9,6 +9,12 @@ import {
   webhookDeliveries,
 } from '../db';
 import { readSecret, type Env } from '../types';
+import {
+  getSigningSecret,
+  signAdminToken,
+  timingSafeEqual,
+  verifyAdminToken,
+} from './admin-auth';
 import { runExpiryCron } from './cron';
 import { nextInvoiceNumber } from './invoices';
 import { activateOrRenewSubscription } from './subscriptions';
@@ -57,13 +63,54 @@ const planSelect = {
   is_active: plans.isActive,
 };
 
+adminRoutes.post('/login', async (c) => {
+  const body = await c.req.json<{ email?: string; password?: string }>().catch(() => ({} as { email?: string; password?: string }));
+  const email = (body.email ?? '').trim().toLowerCase();
+  const password = body.password ?? '';
+  if (!email || !email.includes('@') || !password) {
+    return c.json({ error: 'Valid email and password are required' }, 400);
+  }
+
+  const configuredEmail = (await readSecret(c.env.ADMIN_EMAIL)).toLowerCase();
+  if (configuredEmail && !timingSafeEqual(email, configuredEmail)) {
+    return c.json({ error: 'Invalid credentials' }, 401);
+  }
+
+  const adminPassword = await readSecret(c.env.ADMIN_PASSWORD);
+  const adminKey = await readSecret(c.env.BILLING_ADMIN_KEY);
+  const expectedPassword = adminPassword || adminKey;
+  if (!expectedPassword || !timingSafeEqual(password, expectedPassword)) {
+    return c.json({ error: 'Invalid credentials' }, 401);
+  }
+
+  const signingSecret = await getSigningSecret(c.env);
+  const { token, expiresAt } = await signAdminToken(email, signingSecret);
+  return c.json({ token, email, expiresAt });
+});
+
 adminRoutes.use('/*', async (c, next) => {
-  const expected = await readSecret(c.env.BILLING_ADMIN_KEY);
-  const provided = c.req.header('X-Admin-Key');
-  if (!expected || provided !== expected) {
+  const signingSecret = await getSigningSecret(c.env);
+  if (!signingSecret) {
+    return c.json({ error: 'Admin auth not configured' }, 500);
+  }
+
+  const authHeader = c.req.header('Authorization') ?? '';
+  if (authHeader.startsWith('Bearer ')) {
+    const token = authHeader.slice(7).trim();
+    const verified = await verifyAdminToken(token, signingSecret);
+    if (verified) {
+      return next();
+    }
     return c.json({ error: 'Unauthorized' }, 401);
   }
-  return next();
+
+  const expectedKey = await readSecret(c.env.BILLING_ADMIN_KEY);
+  const providedKey = c.req.header('X-Admin-Key') ?? '';
+  if (expectedKey && providedKey && timingSafeEqual(providedKey, expectedKey)) {
+    return next();
+  }
+
+  return c.json({ error: 'Unauthorized' }, 401);
 });
 
 adminRoutes.get('/overview', async (c) => {

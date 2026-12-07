@@ -72,12 +72,12 @@ export interface WebhookDeliveryRow {
 
 async function req<T>(
   path: string,
-  adminKey?: string,
+  adminToken?: string,
   init?: RequestInit,
 ): Promise<T> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
-    ...(adminKey ? { 'X-Admin-Key': adminKey } : {}),
+    ...(adminToken ? { Authorization: `Bearer ${adminToken}` } : {}),
   };
   const res = await fetch(`${API_BASE}${path}`, { ...init, headers });
   const data = (await res.json().catch(() => ({}))) as { error?: string } & T;
@@ -88,6 +88,11 @@ async function req<T>(
 }
 
 export const billingApi = {
+  login: (email: string, password: string) =>
+    req<{ token: string; email: string; expiresAt: string }>('/api/admin/login', undefined, {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    }),
   getOverview: (key: string) => req<OverviewResponse>('/api/admin/overview', key),
   listSubscriptions: (key: string, appId = '', status = '') => {
     const q = new URLSearchParams();

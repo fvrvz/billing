@@ -26,7 +26,41 @@ import { HostedCheckout } from './components/HostedCheckout';
 
 type Tab = 'overview' | 'payments' | 'subscriptions' | 'apps';
 
-const ADMIN_KEY_STORAGE = 'fvrvz_billing_admin_key';
+const LEGACY_ADMIN_KEY_STORAGE = 'fvrvz_billing_admin_key';
+const ADMIN_SESSION_STORAGE = 'fvrvz_billing_admin_session';
+const THEME_STORAGE = 'fvrvz_billing_theme';
+
+interface AdminSession {
+  token: string;
+  email: string;
+}
+
+function loadAdminSession(): AdminSession | null {
+  try {
+    // Clean up legacy localStorage secret if present
+    localStorage.removeItem(LEGACY_ADMIN_KEY_STORAGE);
+    const raw = sessionStorage.getItem(ADMIN_SESSION_STORAGE);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<AdminSession>;
+    if (typeof parsed.token === 'string' && parsed.token && typeof parsed.email === 'string') {
+      return { token: parsed.token, email: parsed.email };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function loadThemePreference(): boolean {
+  try {
+    const saved = localStorage.getItem(THEME_STORAGE);
+    if (saved === 'dark') return true;
+    if (saved === 'light') return false;
+    return window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? true;
+  } catch {
+    return true;
+  }
+}
 
 function parseHostedCheckoutRoute(): { appId: string; tenantId: string } | null {
   const parts = window.location.pathname.split('/').filter(Boolean);
@@ -45,12 +79,26 @@ export function App() {
     return <HostedCheckout appId={checkoutTarget.appId} tenantId={checkoutTarget.tenantId} />;
   }
 
-  const [adminKey, setAdminKey] = useState<string>(() => localStorage.getItem(ADMIN_KEY_STORAGE) ?? '');
-  const [keyInput, setKeyInput] = useState('');
+  const [session, setSession] = useState<AdminSession | null>(() => loadAdminSession());
+  const adminKey = session?.token ?? '';
+  const [emailInput, setEmailInput] = useState('');
+  const [passwordInput, setPasswordInput] = useState('');
+  const [loginError, setLoginError] = useState<string | null>(null);
+  const [loggingIn, setLoggingIn] = useState(false);
   const [tab, setTab] = useState<Tab>('overview');
-  const [dark, setDark] = useState(true);
+  const [dark, setDark] = useState<boolean>(() => loadThemePreference());
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(THEME_STORAGE, dark ? 'dark' : 'light');
+      document.documentElement.classList.toggle('dark', dark);
+      document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+    } catch {
+      // ignore storage errors
+    }
+  }, [dark]);
 
   const [overview, setOverview] = useState<OverviewResponse | null>(null);
   const [payments, setPayments] = useState<PaymentRow[]>([]);
@@ -89,8 +137,8 @@ export function App() {
         const msg = err instanceof Error ? err.message : 'Failed to load billing data';
         notify(msg);
         if (msg.toLowerCase().includes('unauthorized') || msg.includes('401')) {
-          localStorage.removeItem(ADMIN_KEY_STORAGE);
-          setAdminKey('');
+          sessionStorage.removeItem(ADMIN_SESSION_STORAGE);
+          setSession(null);
         }
       } finally {
         setLoading(false);
@@ -103,50 +151,108 @@ export function App() {
     if (adminKey) void refreshAll(adminKey);
   }, [adminKey, refreshAll]);
 
-  const handleLogin = (e: Event) => {
+  const handleLogin = async (e: Event) => {
     e.preventDefault();
-    const cleaned = keyInput.trim();
-    if (!cleaned) return;
-    localStorage.setItem(ADMIN_KEY_STORAGE, cleaned);
-    setAdminKey(cleaned);
-    setKeyInput('');
+    const email = emailInput.trim().toLowerCase();
+    const password = passwordInput;
+    if (!email || !password) return;
+    setLoggingIn(true);
+    setLoginError(null);
+    try {
+      const res = await billingApi.login(email, password);
+      const nextSession: AdminSession = { token: res.token, email: res.email };
+      sessionStorage.setItem(ADMIN_SESSION_STORAGE, JSON.stringify(nextSession));
+      setSession(nextSession);
+      setPasswordInput('');
+    } catch (err) {
+      setLoginError(err instanceof Error ? err.message : 'Sign-in failed');
+    } finally {
+      setLoggingIn(false);
+    }
   };
 
   const logout = () => {
-    localStorage.removeItem(ADMIN_KEY_STORAGE);
-    setAdminKey('');
+    sessionStorage.removeItem(ADMIN_SESSION_STORAGE);
+    localStorage.removeItem(LEGACY_ADMIN_KEY_STORAGE);
+    setSession(null);
     setOverview(null);
   };
 
   if (!adminKey) {
     return (
-      <div class="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4">
+      <div
+        class={`min-h-screen flex items-center justify-center p-4 ${
+          dark ? 'bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-900'
+        }`}
+      >
         <form
-          onSubmit={handleLogin}
-          class="w-full max-w-sm rounded-3xl border border-slate-800 bg-slate-900 p-6 space-y-4 shadow-2xl animate-enter"
+          onSubmit={(e) => void handleLogin(e)}
+          class={`w-full max-w-sm rounded-3xl border p-6 space-y-4 shadow-2xl animate-enter ${
+            dark ? 'border-slate-800 bg-slate-900' : 'border-slate-200 bg-white'
+          }`}
         >
-          <div class="flex items-center gap-2.5">
-            <div class="w-9 h-9 rounded-xl bg-blue-600/20 text-blue-400 flex items-center justify-center">
-              <Lock class="w-5 h-5" />
+          <div class="flex items-center justify-between gap-2.5">
+            <div class="flex items-center gap-2.5">
+              <div class="w-9 h-9 rounded-xl bg-blue-600/20 text-blue-500 flex items-center justify-center">
+                <Lock class="w-5 h-5" />
+              </div>
+              <div>
+                <h1 class="text-base font-bold">FVRVZ Billing Admin</h1>
+                <p class={`text-xs ${dark ? 'text-slate-400' : 'text-slate-500'}`}>
+                  Sign in to Billing Control
+                </p>
+              </div>
             </div>
-            <div>
-              <h1 class="text-base font-bold">FVRVZ Billing Admin</h1>
-              <p class="text-xs text-slate-400">Multi-app subscriptions &amp; payments</p>
-            </div>
+            <button
+              type="button"
+              onClick={() => setDark((d) => !d)}
+              class={`p-2 rounded-xl cursor-pointer ${
+                dark ? 'hover:bg-slate-800 text-slate-300' : 'hover:bg-slate-100 text-slate-600'
+              }`}
+              title="Toggle Theme"
+            >
+              {dark ? <Sun class="w-4 h-4" /> : <Moon class="w-4 h-4" />}
+            </button>
           </div>
-          <input
-            type="password"
-            required
-            value={keyInput}
-            onInput={(e) => setKeyInput((e.target as HTMLInputElement).value)}
-            placeholder="Enter BILLING_ADMIN_KEY"
-            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-700 bg-slate-950 text-xs text-white outline-none"
-          />
+          {loginError && (
+            <div class="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-400">
+              {loginError}
+            </div>
+          )}
+          <div class="space-y-3">
+            <input
+              type="email"
+              required
+              autoComplete="username"
+              value={emailInput}
+              onInput={(e) => setEmailInput((e.target as HTMLInputElement).value)}
+              placeholder="Admin Email"
+              class={`w-full px-3.5 py-2.5 rounded-xl border text-xs outline-none ${
+                dark
+                  ? 'border-slate-700 bg-slate-950 text-white'
+                  : 'border-slate-300 bg-slate-50 text-slate-900'
+              }`}
+            />
+            <input
+              type="password"
+              required
+              autoComplete="current-password"
+              value={passwordInput}
+              onInput={(e) => setPasswordInput((e.target as HTMLInputElement).value)}
+              placeholder="Admin Password"
+              class={`w-full px-3.5 py-2.5 rounded-xl border text-xs outline-none ${
+                dark
+                  ? 'border-slate-700 bg-slate-950 text-white'
+                  : 'border-slate-300 bg-slate-50 text-slate-900'
+              }`}
+            />
+          </div>
           <button
             type="submit"
-            class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer"
+            disabled={loggingIn}
+            class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
           >
-            Unlock Console
+            {loggingIn ? 'Signing in...' : 'Sign In'}
           </button>
         </form>
       </div>
@@ -169,7 +275,9 @@ export function App() {
         <div class="space-y-6">
           <div class="px-2">
             <div class="text-sm font-extrabold tracking-tight">FVRVZ Billing</div>
-            <div class="text-[11px] text-slate-400">Central Payment Control</div>
+            <div class="text-[11px] text-slate-400 truncate" title={session?.email}>
+              {session?.email || 'Central Payment Control'}
+            </div>
           </div>
           <nav class="space-y-1">
             {navItems.map((item) => {

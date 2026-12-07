@@ -11,6 +11,8 @@ export interface Env {
   PAYPAL_ENV?: SecretStoreSecret | string;
   UPI_ID?: SecretStoreSecret | string;
   BILLING_ADMIN_KEY?: SecretStoreSecret | string;
+  ADMIN_EMAIL?: SecretStoreSecret | string;
+  ADMIN_PASSWORD?: SecretStoreSecret | string;
 }
 
 export async function readSecret(
