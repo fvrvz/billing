@@ -2,9 +2,15 @@ name = "pay-api"
 main = "src/index.ts"
 compatibility_date = "2026-05-01"
 
+routes = [
+  { pattern = "billing.byfaraaz.com/api/*", zone_name = "byfaraaz.com" }
+]
+
 [vars]
 UPI_NAME = "Faraaz Pay"
 USD_TO_INR_RATE = "85"
+CF_ACCESS_TEAM_DOMAIN = "fayso.cloudflareaccess.com"
+CF_ACCESS_AUD = "791e27455e1f34176168c219a360be065ba14208a5fa6bca8fa26324fd869fc6"
 
 [triggers]
 crons = ["0 3 * * *"]

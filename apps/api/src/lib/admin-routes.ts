@@ -101,13 +101,21 @@ adminRoutes.post('/logout', (c) => {
 });
 
 adminRoutes.use('/*', async (c, next) => {
-  const cfAccess = await verifyCloudflareAccessJwt(
-    c.req.header('Cf-Access-Jwt-Assertion'),
-    c.env.CF_ACCESS_TEAM_DOMAIN,
-    c.env.CF_ACCESS_AUD,
-  );
-  if (!cfAccess) {
-    return c.json({ error: 'Cloudflare Access verification failed' }, 401);
+  const cfHeader = c.req.header('Cf-Access-Jwt-Assertion');
+  const hostname = new URL(c.req.url).hostname.toLowerCase();
+  const hasAccessConfig = Boolean(c.env.CF_ACCESS_TEAM_DOMAIN && c.env.CF_ACCESS_AUD);
+
+  if (hasAccessConfig && (cfHeader || hostname === 'billing.byfaraaz.com')) {
+    const cfAccess = await verifyCloudflareAccessJwt(
+      cfHeader,
+      c.env.CF_ACCESS_TEAM_DOMAIN,
+      c.env.CF_ACCESS_AUD,
+    );
+    if (!cfAccess) {
+      return c.json({ error: 'Cloudflare Access verification failed' }, 401);
+    }
+    c.set('adminEmail' as never, (cfAccess.email || 'admin') as never);
+    return next();
   }
 
   const signingSecret = await getSigningSecret(c.env);
