@@ -9,6 +9,7 @@
     "migrate:remote": "wrangler d1 migrations apply pay-service-db --remote"
   },
   "dependencies": {
+    "drizzle-orm": "^0.45.4",
     "hono": "^4.7.0"
   },
   "devDependencies": {

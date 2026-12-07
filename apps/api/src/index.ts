@@ -1,5 +1,7 @@
+import { and, asc, desc, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
+import { getDb, payments, plans, subscriptions } from './db';
 import { readSecret, type Env } from './types';
 import { adminRoutes } from './lib/admin-routes';
 import { runExpiryCron } from './lib/cron';
@@ -28,27 +30,34 @@ app.get('/api/fx/usd-inr', async (c) => {
 });
 
 app.get('/api/plans', async (c) => {
+  const db = getDb(c.env.DB);
   const appId = c.req.query('appId');
-  const query = appId
-    ? c.env.DB.prepare('SELECT * FROM plans WHERE app_id = ? AND is_active = 1 ORDER BY price_usd ASC').bind(appId)
-    : c.env.DB.prepare('SELECT * FROM plans WHERE is_active = 1 ORDER BY app_id, price_usd ASC');
-  const [{ results }, fx] = await Promise.all([
-    query.all<{
-      id: string;
-      app_id: string;
-      plan_code: string;
-      name: string;
-      price_usd: number;
-      price_inr: number | null;
-      duration_days: number;
-      is_active: number;
-      description?: string | null;
-      features_json?: string | null;
-    }>(),
+  const whereClause = appId
+    ? and(eq(plans.appId, appId), eq(plans.isActive, 1))
+    : eq(plans.isActive, 1);
+
+  const [results, fx] = await Promise.all([
+    db
+      .select({
+        id: plans.id,
+        app_id: plans.appId,
+        plan_code: plans.planCode,
+        name: plans.name,
+        price_usd: plans.priceUsd,
+        price_inr: plans.priceInr,
+        duration_days: plans.durationDays,
+        is_active: plans.isActive,
+        description: plans.description,
+        features_json: plans.featuresJson,
+      })
+      .from(plans)
+      .where(whereClause)
+      .orderBy(asc(plans.appId), asc(plans.priceUsd))
+      .all(),
     getRealtimeUsdToInrRate(Number(c.env.USD_TO_INR_RATE || 85)),
   ]);
 
-  const plans = results.map((p) => {
+  const enriched = results.map((p) => {
     let features: string[] = [];
     if (p.features_json) {
       try {
@@ -70,23 +79,55 @@ app.get('/api/plans', async (c) => {
   });
 
   c.header('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
-  return c.json({ plans, usdToInrRate: fx.rate, fxSource: fx.source });
+  return c.json({ plans: enriched, usdToInrRate: fx.rate, fxSource: fx.source });
 });
 
 app.get('/api/subscriptions/:appId/:tenantId', async (c) => {
+  const db = getDb(c.env.DB);
   const { appId, tenantId } = c.req.param();
-  const [subscription, payments] = await Promise.all([
-    c.env.DB.prepare('SELECT * FROM subscriptions WHERE app_id = ? AND tenant_id = ?')
-      .bind(appId, tenantId)
-      .first(),
-    c.env.DB.prepare('SELECT * FROM payments WHERE app_id = ? AND tenant_id = ? ORDER BY created_at DESC LIMIT 20')
-      .bind(appId, tenantId)
+  const [subscription, paymentRows] = await Promise.all([
+    db
+      .select({
+        id: subscriptions.id,
+        app_id: subscriptions.appId,
+        tenant_id: subscriptions.tenantId,
+        plan_code: subscriptions.planCode,
+        status: subscriptions.status,
+        starts_at: subscriptions.startsAt,
+        ends_at: subscriptions.endsAt,
+        updated_at: subscriptions.updatedAt,
+      })
+      .from(subscriptions)
+      .where(and(eq(subscriptions.appId, appId), eq(subscriptions.tenantId, tenantId)))
+      .get(),
+    db
+      .select({
+        id: payments.id,
+        app_id: payments.appId,
+        tenant_id: payments.tenantId,
+        plan_code: payments.planCode,
+        provider: payments.provider,
+        status: payments.status,
+        amount_usd: payments.amountUsd,
+        amount_inr: payments.amountInr,
+        reference_id: payments.referenceId,
+        external_ref: payments.externalRef,
+        invoice_number: payments.invoiceNumber,
+        notes: payments.notes,
+        period_days: payments.periodDays,
+        created_at: payments.createdAt,
+      })
+      .from(payments)
+      .where(and(eq(payments.appId, appId), eq(payments.tenantId, tenantId)))
+      .orderBy(desc(payments.createdAt))
+      .limit(20)
       .all(),
   ]);
-  return c.json({ subscription: subscription || null, payments: payments.results });
+  return c.json({ subscription: subscription || null, payments: paymentRows });
 });
 
 app.post('/api/checkout/paypal/create', async (c) => {
+  const db = getDb(c.env.DB);
   const body = await c.req.json<{
     appId: string;
     tenantId: string;
@@ -99,14 +140,14 @@ app.post('/api/checkout/paypal/create', async (c) => {
     return c.json({ error: 'appId, tenantId, and planCode are required' }, 400);
   }
 
-  const plan = await c.env.DB.prepare(
-    'SELECT * FROM plans WHERE app_id = ? AND plan_code = ? AND is_active = 1',
-  )
-    .bind(body.appId, body.planCode)
-    .first<{ name: string; price_usd: number; duration_days: number }>();
+  const plan = await db
+    .select()
+    .from(plans)
+    .where(and(eq(plans.appId, body.appId), eq(plans.planCode, body.planCode), eq(plans.isActive, 1)))
+    .get();
 
-  const amountUsd = Number(body.amountUsd ?? plan?.price_usd ?? 20);
-  const durationDays = Number(body.durationDays ?? plan?.duration_days ?? 365);
+  const amountUsd = Number(body.amountUsd ?? plan?.priceUsd ?? 20);
+  const durationDays = Number(body.durationDays ?? plan?.durationDays ?? 365);
   const planName = plan?.name || `${body.appId} ${body.planCode}`;
 
   try {
@@ -121,12 +162,19 @@ app.post('/api/checkout/paypal/create', async (c) => {
       durationDays,
       redirectUrl: body.redirectUrl,
     });
-    await c.env.DB.prepare(
-      `INSERT INTO payments (id, app_id, tenant_id, plan_code, provider, status, amount_usd, reference_id, external_ref, period_days)
-       VALUES (?, ?, ?, ?, 'paypal', 'pending', ?, ?, ?, ?)`,
-    )
-      .bind(crypto.randomUUID(), body.appId, body.tenantId, body.planCode, amountUsd, order.orderId, order.orderId, durationDays)
-      .run();
+    await db.insert(payments).values({
+      id: crypto.randomUUID(),
+      appId: body.appId,
+      tenantId: body.tenantId,
+      planCode: body.planCode,
+      provider: 'paypal',
+      status: 'pending',
+      amountUsd,
+      amountInr: 0,
+      referenceId: order.orderId,
+      externalRef: order.orderId,
+      periodDays: durationDays,
+    });
 
     return c.json({ ...order, amountUsd, durationDays });
   } catch (err) {
@@ -136,6 +184,7 @@ app.post('/api/checkout/paypal/create', async (c) => {
 });
 
 app.get('/api/checkout/paypal/return', async (c) => {
+  const db = getDb(c.env.DB);
   const token = c.req.query('token');
   const appId = c.req.query('appId');
   const tenantId = c.req.query('tenantId');
@@ -154,11 +203,10 @@ app.get('/api/checkout/paypal/return', async (c) => {
     }
 
     const invoiceNumber = await nextInvoiceNumber(c.env.DB);
-    await c.env.DB.prepare(
-      `UPDATE payments SET status = 'completed', external_ref = ?, invoice_number = ? WHERE reference_id = ?`,
-    )
-      .bind(capture.orderId, invoiceNumber, token)
-      .run();
+    await db
+      .update(payments)
+      .set({ status: 'completed', externalRef: capture.orderId, invoiceNumber })
+      .where(eq(payments.referenceId, token));
 
     const sub = await activateOrRenewSubscription(c.env.DB, {
       appId,
@@ -181,31 +229,24 @@ app.get('/api/checkout/paypal/return', async (c) => {
     );
 
     if (redirect) {
-      const sep = redirect.includes('?') ? '&' : '?';
-      return c.redirect(
-        `${redirect}${sep}status=success&orderId=${encodeURIComponent(capture.orderId)}&invoice=${encodeURIComponent(invoiceNumber)}`,
-      );
+      const target = new URL(redirect);
+      target.searchParams.set('payment', 'success');
+      target.searchParams.set('plan', planCode);
+      target.searchParams.set('invoice', invoiceNumber);
+      return c.redirect(target.toString());
     }
-
     return c.html(
-      `<html><body style="font-family:sans-serif;padding:48px;text-align:center;background:#f8fafc;">
-        <h2 style="color:#059669;">Payment Confirmed</h2>
-        <p>${appId} (${planCode}) is active for ${days} days.</p>
-        <p style="font-size:13px;color:#475569;">Invoice: ${invoiceNumber} · Order: ${capture.orderId}</p>
-      </body></html>`,
+      `<html><body style="font-family:system-ui;padding:32px;text-align:center"><h2>Payment Successful</h2><p>Invoice <strong>${invoiceNumber}</strong> — Subscription for <strong>${planCode}</strong> is now active.</p></body></html>`,
     );
   } catch (err) {
-    console.error('PayPal capture error:', err);
-    return c.html('<html><body><h2>Could not verify PayPal payment</h2></body></html>', 502);
+    const message = err instanceof Error ? err.message : 'Capture failed';
+    return c.html(`<html><body><h2>Payment Error</h2><p>${message}</p></body></html>`, 502);
   }
 });
 
-app.get('/api/checkout/paypal/cancel', (c) =>
-  c.html('<html><body style="font-family:sans-serif;padding:48px;text-align:center;"><h2>Checkout Cancelled</h2></body></html>'),
-);
-
 app.post('/api/checkout/upi/intent', async (c) => {
-  const upiId = await readSecret(c.env.UPI_ID);
+  const db = getDb(c.env.DB);
+  const upiId = (await readSecret(c.env.UPI_ID))?.trim();
   if (!upiId) {
     return c.json({ configured: false, error: 'UPI_ID is not configured in Cloudflare Secrets Store.' }, 503);
   }
@@ -221,83 +262,83 @@ app.post('/api/checkout/upi/intent', async (c) => {
     return c.json({ error: 'appId, tenantId, and planCode are required' }, 400);
   }
 
-  const plan = await c.env.DB.prepare(
-    'SELECT * FROM plans WHERE app_id = ? AND plan_code = ? AND is_active = 1',
-  )
-    .bind(body.appId, body.planCode)
-    .first<{ price_usd: number; price_inr: number | null; duration_days: number }>();
+  const plan = await db
+    .select()
+    .from(plans)
+    .where(and(eq(plans.appId, body.appId), eq(plans.planCode, body.planCode), eq(plans.isActive, 1)))
+    .get();
 
-  const amountUsd = Math.max(1, Number(body.amountUsd ?? plan?.price_usd ?? 20));
-  const durationDays = Number(body.durationDays ?? plan?.duration_days ?? 365);
+  const amountUsd = Math.max(1, Number(body.amountUsd ?? plan?.priceUsd ?? 20));
+  const durationDays = Number(body.durationDays ?? plan?.durationDays ?? 365);
   const fx = await getRealtimeUsdToInrRate(Number(c.env.USD_TO_INR_RATE || 85));
-  const amountInr = Math.round(Number(body.amountInr ?? plan?.price_inr ?? amountUsd * fx.rate));
+  const amountInr = Math.round(Number(body.amountInr ?? plan?.priceInr ?? amountUsd * fx.rate));
   const upiName = c.env.UPI_NAME?.trim() || 'Faraaz Pay';
   const referenceId = `PAY${Date.now().toString(36).toUpperCase()}`;
   const note = `${body.appId.toUpperCase()} ${body.planCode} [${referenceId}]`;
   const upiUri = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(upiName)}&am=${amountInr.toFixed(2)}&cu=INR&tn=${encodeURIComponent(note)}&tr=${encodeURIComponent(referenceId)}`;
 
-  await c.env.DB.prepare(
-    `INSERT INTO payments (id, app_id, tenant_id, plan_code, provider, status, amount_usd, amount_inr, reference_id, period_days)
-     VALUES (?, ?, ?, ?, 'upi', 'initiated', ?, ?, ?, ?)`,
-  )
-    .bind(crypto.randomUUID(), body.appId, body.tenantId, body.planCode, amountUsd, amountInr, referenceId, durationDays)
-    .run();
+  await db.insert(payments).values({
+    id: crypto.randomUUID(),
+    appId: body.appId,
+    tenantId: body.tenantId,
+    planCode: body.planCode,
+    provider: 'upi',
+    status: 'initiated',
+    amountUsd,
+    amountInr,
+    referenceId,
+    periodDays: durationDays,
+  });
 
   return c.json({ configured: true, referenceId, upiId, upiName, amountUsd, amountInr, durationDays, upiUri });
 });
 
 app.post('/api/checkout/upi/submit-utr', async (c) => {
+  const db = getDb(c.env.DB);
   const body = await c.req.json<{ referenceId: string; utrNumber: string }>();
   const utr = body.utrNumber?.trim() || '';
   if (!body.referenceId || utr.length < 8) {
     return c.json({ error: 'referenceId and valid UTR (min 8 chars) are required' }, 400);
   }
 
-  const payment = await c.env.DB.prepare('SELECT * FROM payments WHERE reference_id = ?')
-    .bind(body.referenceId.trim())
-    .first<{ id: string }>();
+  const payment = await db
+    .select({ id: payments.id })
+    .from(payments)
+    .where(eq(payments.referenceId, body.referenceId.trim()))
+    .get();
   if (!payment) return c.json({ error: 'Payment reference not found' }, 404);
 
-  await c.env.DB.prepare(`UPDATE payments SET status = 'pending', external_ref = ? WHERE id = ?`)
-    .bind(utr, payment.id)
-    .run();
+  await db
+    .update(payments)
+    .set({ status: 'pending', externalRef: utr })
+    .where(eq(payments.id, payment.id));
 
   return c.json({ ok: true, message: `UTR ${utr} submitted for verification.` });
 });
 
 app.get('/api/payments/:id/receipt', async (c) => {
-  const pay = await c.env.DB.prepare('SELECT * FROM payments WHERE id = ?')
-    .bind(c.req.param('id'))
-    .first<{
-      id: string;
-      app_id: string;
-      tenant_id: string;
-      plan_code: string;
-      provider: string;
-      status: string;
-      amount_usd: number;
-      amount_inr: number;
-      reference_id: string;
-      external_ref: string | null;
-      invoice_number: string | null;
-      period_days: number;
-      created_at: string;
-    }>();
+  const db = getDb(c.env.DB);
+  const pay = await db
+    .select()
+    .from(payments)
+    .where(eq(payments.id, c.req.param('id')))
+    .get();
   if (!pay) return c.text('Receipt not found', 404);
-  const inv = pay.invoice_number || pay.reference_id;
+
+  const inv = pay.invoiceNumber || pay.referenceId;
   return c.html(`<!doctype html>
 <html><head><meta charset="utf-8"><title>Receipt ${inv}</title>
 <style>body{font-family:system-ui,sans-serif;max-width:600px;margin:40px auto;padding:24px;color:#0f172a}
 .box{border:1px solid #e2e8f0;border-radius:12px;padding:24px}.row{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #f1f5f9}
 .btn{margin-top:20px;padding:10px 16px;background:#0f172a;color:#fff;border:0;border-radius:8px;cursor:pointer}@media print{.btn{display:none}}</style></head>
-<body><div class="box"><h2>Payment Receipt</h2><p style="color:#64748b;font-size:13px">${inv} · ${pay.created_at}</p>
-<div class="row"><span>Application</span><strong>${pay.app_id}</strong></div>
-<div class="row"><span>Tenant / Client</span><strong>${pay.tenant_id}</strong></div>
-<div class="row"><span>Plan</span><strong>${pay.plan_code} (${pay.period_days} days)</strong></div>
+<body><div class="box"><h2>Payment Receipt</h2><p style="color:#64748b;font-size:13px">${inv} · ${pay.createdAt}</p>
+<div class="row"><span>Application</span><strong>${pay.appId}</strong></div>
+<div class="row"><span>Tenant / Client</span><strong>${pay.tenantId}</strong></div>
+<div class="row"><span>Plan</span><strong>${pay.planCode} (${pay.periodDays} days)</strong></div>
 <div class="row"><span>Provider</span><strong>${pay.provider.toUpperCase()}</strong></div>
-<div class="row"><span>Reference</span><strong>${pay.external_ref || pay.reference_id}</strong></div>
+<div class="row"><span>Reference</span><strong>${pay.externalRef || pay.referenceId}</strong></div>
 <div class="row"><span>Status</span><strong>${pay.status.toUpperCase()}</strong></div>
-<div class="row"><span>Amount</span><strong>$${pay.amount_usd}${pay.amount_inr ? ` / ₹${pay.amount_inr}` : ''}</strong></div>
+<div class="row"><span>Amount</span><strong>$${pay.amountUsd}${pay.amountInr ? ` / ₹${pay.amountInr}` : ''}</strong></div>
 <button class="btn" onclick="window.print()">Print / Save PDF</button></div></body></html>`);
 });
 
