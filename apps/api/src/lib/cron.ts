@@ -1,58 +1,72 @@
+import { and, eq, isNotNull, sql } from 'drizzle-orm';
+import { getDb, subscriptions } from '../db';
 import { dispatchAppWebhook } from './webhooks';
 
-interface SubRow {
-  id: string;
-  app_id: string;
-  tenant_id: string;
-  plan_code: string;
-  status: string;
-  ends_at: string | null;
-}
-
-export async function runExpiryCron(db: D1Database): Promise<{
+export async function runExpiryCron(d1: D1Database): Promise<{
   expiredCount: number;
   remindedCount: number;
 }> {
-  const { results: expiredRows } = await db
-    .prepare(
-      `SELECT id, app_id, tenant_id, plan_code, status, ends_at
-       FROM subscriptions
-       WHERE status = 'active' AND ends_at IS NOT NULL AND datetime(ends_at) <= datetime('now')`,
+  const db = getDb(d1);
+
+  const expiredRows = await db
+    .select({
+      id: subscriptions.id,
+      appId: subscriptions.appId,
+      tenantId: subscriptions.tenantId,
+      planCode: subscriptions.planCode,
+      endsAt: subscriptions.endsAt,
+    })
+    .from(subscriptions)
+    .where(
+      and(
+        eq(subscriptions.status, 'active'),
+        isNotNull(subscriptions.endsAt),
+        sql`datetime(${subscriptions.endsAt}) <= datetime('now')`,
+      ),
     )
-    .all<SubRow>();
+    .all();
 
   for (const sub of expiredRows) {
     await db
-      .prepare(`UPDATE subscriptions SET status = 'expired', updated_at = datetime('now') WHERE id = ?`)
-      .bind(sub.id)
-      .run();
-    await dispatchAppWebhook(db, sub.app_id, {
+      .update(subscriptions)
+      .set({ status: 'expired', updatedAt: sql`datetime('now')` })
+      .where(eq(subscriptions.id, sub.id));
+
+    await dispatchAppWebhook(d1, sub.appId, {
       event: 'subscription.expired',
-      appId: sub.app_id,
-      tenantId: sub.tenant_id,
-      planCode: sub.plan_code,
-      endsAt: sub.ends_at,
+      appId: sub.appId,
+      tenantId: sub.tenantId,
+      planCode: sub.planCode,
+      endsAt: sub.endsAt,
     });
   }
 
-  const { results: expiringSoon } = await db
-    .prepare(
-      `SELECT id, app_id, tenant_id, plan_code, status, ends_at
-       FROM subscriptions
-       WHERE status = 'active'
-         AND ends_at IS NOT NULL
-         AND datetime(ends_at) > datetime('now')
-         AND datetime(ends_at) <= datetime('now', '+7 days')`,
+  const expiringSoon = await db
+    .select({
+      id: subscriptions.id,
+      appId: subscriptions.appId,
+      tenantId: subscriptions.tenantId,
+      planCode: subscriptions.planCode,
+      endsAt: subscriptions.endsAt,
+    })
+    .from(subscriptions)
+    .where(
+      and(
+        eq(subscriptions.status, 'active'),
+        isNotNull(subscriptions.endsAt),
+        sql`datetime(${subscriptions.endsAt}) > datetime('now')`,
+        sql`datetime(${subscriptions.endsAt}) <= datetime('now', '+7 days')`,
+      ),
     )
-    .all<SubRow>();
+    .all();
 
   for (const sub of expiringSoon) {
-    await dispatchAppWebhook(db, sub.app_id, {
+    await dispatchAppWebhook(d1, sub.appId, {
       event: 'subscription.expiring_soon',
-      appId: sub.app_id,
-      tenantId: sub.tenant_id,
-      planCode: sub.plan_code,
-      endsAt: sub.ends_at,
+      appId: sub.appId,
+      tenantId: sub.tenantId,
+      planCode: sub.planCode,
+      endsAt: sub.endsAt,
     });
   }
 
