@@ -1,6 +1,6 @@
 {
   "name": "@fvrvz/billing-sdk",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Strict TypeScript client & webhook verification SDK for FVRVZ multi-app billing service",
   "type": "module",
   "main": "./dist/index.js",

@@ -100,6 +100,16 @@ export interface AdminRenewPayload {
   status?: SubscriptionStatus;
 }
 
+export interface BillingSecretBinding {
+  get(): Promise<string>;
+}
+
+export interface LivePlansResponse {
+  plans: PayPlan[];
+  usdToInrRate: number;
+  fxSource: string;
+}
+
 export interface BillingWebhookEvent {
   event: BillingWebhookEventType;
   appId: string;
