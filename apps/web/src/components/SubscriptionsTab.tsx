@@ -27,14 +27,12 @@ export function SubscriptionsTab({
   apps,
   plans,
   loading,
-  dark,
   onRenew,
 }: {
   subscriptions: SubscriptionRow[];
   apps: Array<{ id: string; name: string }>;
   plans: PlanRow[];
   loading: boolean;
-  dark: boolean;
   onRenew: (payload: {
     appId: string;
     tenantId: string;
@@ -51,14 +49,6 @@ export function SubscriptionsTab({
   const [draft, setDraft] = useState<RenewDraft | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-
-  const cardCls = dark
-    ? 'bg-slate-900 border-slate-800 text-slate-100'
-    : 'bg-white border-slate-200 text-slate-900';
-  const inputCls = dark
-    ? 'bg-slate-950 border-slate-700 text-slate-100 placeholder:text-slate-500'
-    : 'bg-white border-slate-200 text-slate-900 placeholder:text-slate-400';
-  const mutedCls = dark ? 'text-slate-400' : 'text-slate-500';
 
   const appCounts = useMemo(() => {
     const counts: Record<string, { total: number; active: number }> = {
@@ -152,9 +142,9 @@ export function SubscriptionsTab({
   };
 
   const statusBadge = (status: string) => {
-    if (status === 'active') return 'bg-emerald-500/15 text-emerald-500 border-emerald-500/30';
-    if (status === 'suspended') return 'bg-rose-500/15 text-rose-500 border-rose-500/30';
-    return 'bg-amber-500/15 text-amber-500 border-amber-500/30';
+    if (status === 'active') return 'badge-success badge-soft';
+    if (status === 'suspended') return 'badge-error badge-soft';
+    return 'badge-warning badge-soft';
   };
 
   const modalPlans = draft ? activePlansForApp(draft.appId) : [];
@@ -164,14 +154,14 @@ export function SubscriptionsTab({
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 class="text-lg font-bold tracking-tight">App-Wise Client Subscriptions</h2>
-          <p class={`text-xs ${mutedCls}`}>
+          <p class="text-xs text-base-content/60">
             Switch plans, renew subscriptions, record manual fees, or suspend/reactivate tenants
           </p>
         </div>
         <button
           type="button"
           onClick={() => openModal(undefined, 'renew')}
-          class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer transition-colors"
+          class="btn btn-primary btn-sm"
         >
           <CalendarPlus class="w-3.5 h-3.5" />
           <span>Grant / Renew Client</span>
@@ -182,11 +172,7 @@ export function SubscriptionsTab({
         <button
           type="button"
           onClick={() => setAppFilter('all')}
-          class={`px-3.5 py-1.5 rounded-xl border text-xs font-semibold cursor-pointer transition-colors ${
-            appFilter === 'all'
-              ? 'bg-blue-600 border-blue-600 text-white'
-              : `${cardCls} hover:border-blue-500/40`
-          }`}
+          class={`btn btn-xs ${appFilter === 'all' ? 'btn-primary' : 'btn-outline'}`}
         >
           All Apps ({appCounts.all?.active ?? 0}/{appCounts.all?.total ?? 0} active)
         </button>
@@ -197,11 +183,7 @@ export function SubscriptionsTab({
               type="button"
               key={a.id}
               onClick={() => setAppFilter(a.id)}
-              class={`px-3.5 py-1.5 rounded-xl border text-xs font-semibold cursor-pointer transition-colors ${
-                appFilter === a.id
-                  ? 'bg-blue-600 border-blue-600 text-white'
-                  : `${cardCls} hover:border-blue-500/40`
-              }`}
+              class={`btn btn-xs ${appFilter === a.id ? 'btn-primary' : 'btn-outline'}`}
             >
               {a.name} ({c.active}/{c.total})
             </button>
@@ -209,80 +191,81 @@ export function SubscriptionsTab({
         })}
       </div>
 
-      <div class={`rounded-2xl border p-3 flex flex-wrap gap-2.5 items-center ${cardCls}`}>
-        <div class="relative flex-1 min-w-[200px]">
-          <Search class={`w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 ${mutedCls}`} />
-          <input
-            type="text"
-            value={search}
-            onInput={(e) => setSearch((e.target as HTMLInputElement).value)}
-            placeholder="Search tenant ID, app, or plan..."
-            class={`w-full pl-9 pr-3 py-2 rounded-xl border text-xs outline-none ${inputCls}`}
-          />
+      <div class="card bg-base-100 border border-base-300 shadow-sm">
+        <div class="card-body p-3 flex-row flex-wrap gap-2.5 items-center">
+          <label class="input input-bordered input-sm flex items-center gap-2 flex-1 min-w-[200px]">
+            <Search class="w-4 h-4 text-base-content/50" />
+            <input
+              type="text"
+              value={search}
+              onInput={(e) => setSearch((e.target as HTMLInputElement).value)}
+              placeholder="Search tenant ID, app, or plan..."
+              class="grow"
+            />
+          </label>
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter((e.target as HTMLSelectElement).value)}
+            class="select select-bordered select-sm w-full sm:w-auto"
+          >
+            <option value="all">All Statuses</option>
+            <option value="active">Active</option>
+            <option value="suspended">Suspended</option>
+            <option value="expired">Expired</option>
+          </select>
         </div>
-        <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter((e.target as HTMLSelectElement).value)}
-          class={`px-3 py-2 rounded-xl border text-xs outline-none ${inputCls}`}
-        >
-          <option value="all">All Statuses</option>
-          <option value="active">Active</option>
-          <option value="suspended">Suspended</option>
-          <option value="expired">Expired</option>
-        </select>
       </div>
 
       {loading && subscriptions.length === 0 ? (
-        <div class={`h-48 rounded-2xl border animate-pulse ${cardCls}`} />
+        <div class="skeleton h-48 w-full rounded-box" />
       ) : filtered.length === 0 ? (
-        <div class={`rounded-2xl border p-8 text-center ${cardCls}`}>
-          <Users class={`w-8 h-8 mx-auto mb-2 ${mutedCls}`} />
-          <p class="text-sm font-semibold">No matching subscriptions</p>
-          <p class={`text-xs mt-1 ${mutedCls}`}>
-            Try clearing filters or click &ldquo;Grant / Renew Client&rdquo; to activate one.
-          </p>
+        <div class="card bg-base-100 border border-base-300 shadow-sm">
+          <div class="card-body items-center text-center py-10">
+            <Users class="w-8 h-8 text-base-content/40" />
+            <p class="text-sm font-semibold">No matching subscriptions</p>
+            <p class="text-xs text-base-content/60">
+              Try clearing filters or click &ldquo;Grant / Renew Client&rdquo; to activate one.
+            </p>
+          </div>
         </div>
       ) : (
-        <div class={`rounded-2xl border overflow-hidden ${cardCls}`}>
+        <div class="card bg-base-100 border border-base-300 shadow-sm overflow-hidden">
           <div class="overflow-x-auto">
-            <table class="w-full text-left text-xs">
-              <thead class={dark ? 'bg-slate-950/60 text-slate-400' : 'bg-slate-50 text-slate-500'}>
+            <table class="table table-zebra table-sm">
+              <thead>
                 <tr>
-                  <th class="px-4 py-3 font-semibold">Tenant</th>
-                  <th class="px-4 py-3 font-semibold">App</th>
-                  <th class="px-4 py-3 font-semibold">Plan</th>
-                  <th class="px-4 py-3 font-semibold">Status</th>
-                  <th class="px-4 py-3 font-semibold">Period End</th>
-                  <th class="px-4 py-3 font-semibold text-right">Actions</th>
+                  <th>Tenant</th>
+                  <th>App</th>
+                  <th>Plan</th>
+                  <th>Status</th>
+                  <th>Period End</th>
+                  <th class="text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody class={dark ? 'divide-y divide-slate-800' : 'divide-y divide-slate-100'}>
+              <tbody>
                 {filtered.map((s) => {
                   const rowKey = `${s.app_id}:${s.tenant_id}`;
                   return (
-                    <tr
-                      key={rowKey}
-                      class={dark ? 'hover:bg-slate-800/40' : 'hover:bg-slate-50/80'}
-                    >
-                      <td class="px-4 py-3 font-mono font-semibold">{s.tenant_id}</td>
-                      <td class="px-4 py-3">{s.app_id}</td>
-                      <td class="px-4 py-3 font-mono">{s.plan_code}</td>
-                      <td class="px-4 py-3">
-                        <span
-                          class={`inline-flex px-2 py-0.5 rounded-full border text-[11px] font-semibold capitalize ${statusBadge(s.status)}`}
-                        >
+                    <tr key={rowKey} class="hover:bg-base-200/50">
+                      <td class="font-mono font-semibold">{s.tenant_id}</td>
+                      <td>
+                        <span class="badge badge-ghost badge-sm uppercase font-semibold">{s.app_id}</span>
+                      </td>
+                      <td class="font-mono">{s.plan_code}</td>
+                      <td>
+                        <span class={`badge badge-sm capitalize font-semibold ${statusBadge(s.status)}`}>
                           {s.status}
                         </span>
                       </td>
-                      <td class={`px-4 py-3 ${mutedCls}`}>
+                      <td class="text-base-content/70">
                         {s.ends_at ? new Date(s.ends_at).toLocaleDateString() : '—'}
                       </td>
-                      <td class="px-4 py-3">
+                      <td>
                         <div class="flex items-center justify-end gap-1.5">
                           <button
                             type="button"
                             onClick={() => openModal(s, 'change_plan')}
-                            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-violet-500/15 text-violet-500 hover:bg-violet-500/25 font-semibold cursor-pointer"
+                            class="btn btn-secondary btn-soft btn-xs"
                           >
                             <ArrowLeftRight class="w-3 h-3" />
                             <span>Plan</span>
@@ -290,7 +273,7 @@ export function SubscriptionsTab({
                           <button
                             type="button"
                             onClick={() => openModal(s, 'renew')}
-                            class="px-2.5 py-1 rounded-lg bg-blue-600/15 text-blue-500 hover:bg-blue-600/25 font-semibold cursor-pointer"
+                            class="btn btn-primary btn-soft btn-xs"
                           >
                             Renew
                           </button>
@@ -299,7 +282,7 @@ export function SubscriptionsTab({
                               type="button"
                               onClick={() => openModal(s, 'suspend')}
                               title="Suspend"
-                              class="p-1.5 rounded-lg bg-rose-500/15 text-rose-500 hover:bg-rose-500/25 cursor-pointer"
+                              class="btn btn-error btn-soft btn-xs btn-square"
                             >
                               <PauseCircle class="w-3.5 h-3.5" />
                             </button>
@@ -308,7 +291,7 @@ export function SubscriptionsTab({
                               type="button"
                               onClick={() => openModal(s, 'renew')}
                               title="Reactivate"
-                              class="p-1.5 rounded-lg bg-emerald-500/15 text-emerald-500 hover:bg-emerald-500/25 cursor-pointer"
+                              class="btn btn-success btn-soft btn-xs btn-square"
                             >
                               <PlayCircle class="w-3.5 h-3.5" />
                             </button>
@@ -317,10 +300,10 @@ export function SubscriptionsTab({
                             type="button"
                             onClick={() => copyCheckoutLink(s.app_id, s.tenant_id)}
                             title="Copy Hosted Checkout Link"
-                            class={`p-1.5 rounded-lg border cursor-pointer ${dark ? 'border-slate-700 hover:bg-slate-800' : 'border-slate-200 hover:bg-slate-100'}`}
+                            class="btn btn-outline btn-xs"
                           >
                             {copiedId === rowKey ? (
-                              <span class="text-[10px] font-bold text-emerald-500">Copied</span>
+                              <span class="text-success font-bold">Copied</span>
                             ) : (
                               <Copy class="w-3.5 h-3.5" />
                             )}
@@ -330,7 +313,7 @@ export function SubscriptionsTab({
                             target="_blank"
                             rel="noreferrer"
                             title="Open Hosted Checkout Link"
-                            class={`p-1.5 rounded-lg border ${dark ? 'border-slate-700 hover:bg-slate-800' : 'border-slate-200 hover:bg-slate-100'}`}
+                            class="btn btn-outline btn-xs btn-square"
                           >
                             <ExternalLink class="w-3.5 h-3.5" />
                           </a>
@@ -346,12 +329,9 @@ export function SubscriptionsTab({
       )}
 
       {draft && (
-        <div class="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <form
-            onSubmit={handleSubmit}
-            class={`w-full max-w-md rounded-2xl border p-5 space-y-3.5 shadow-xl animate-enter ${cardCls}`}
-          >
-            <h3 class="text-base font-bold">
+        <div class="modal modal-open">
+          <div class="modal-box max-w-md border border-base-300">
+            <h3 class="font-bold text-base mb-3">
               {draft.mode === 'suspend'
                 ? 'Suspend Subscription'
                 : draft.mode === 'change_plan'
@@ -359,152 +339,168 @@ export function SubscriptionsTab({
                   : 'Renew / Grant Subscription'}
             </h3>
 
-            <div class="grid grid-cols-2 gap-3">
-              <label class="block text-xs font-medium space-y-1">
-                <span>App</span>
-                <select
-                  value={draft.appId}
-                  onChange={(e) => {
-                    const nextApp = (e.target as HTMLSelectElement).value;
-                    const nextPlans = activePlansForApp(nextApp);
-                    setDraft({
-                      ...draft,
-                      appId: nextApp,
-                      planCode: nextPlans[0]?.plan_code ?? draft.planCode,
-                      durationDays: nextPlans[0]
-                        ? String(nextPlans[0].duration_days)
-                        : draft.durationDays,
-                    });
-                  }}
-                  class={`w-full px-3 py-2 rounded-xl border text-xs ${inputCls}`}
-                >
-                  {apps.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label class="block text-xs font-medium space-y-1">
-                <span>Status</span>
-                <select
-                  value={draft.status}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      status: (e.target as HTMLSelectElement).value as 'active' | 'suspended',
-                    })
-                  }
-                  class={`w-full px-3 py-2 rounded-xl border text-xs ${inputCls}`}
-                >
-                  <option value="active">Active</option>
-                  <option value="suspended">Suspended</option>
-                </select>
-              </label>
-            </div>
-
-            <label class="block text-xs font-medium space-y-1">
-              <span>Tenant ID (Organization / User ID)</span>
-              <input
-                type="text"
-                required
-                value={draft.tenantId}
-                onInput={(e) =>
-                  setDraft({ ...draft, tenantId: (e.target as HTMLInputElement).value })
-                }
-                placeholder="e.g. org_abc123"
-                class={`w-full px-3 py-2 rounded-xl border text-xs ${inputCls}`}
-              />
-            </label>
-
-            <div class="grid grid-cols-2 gap-3">
-              <label class="block text-xs font-medium space-y-1">
-                <span>Plan</span>
-                {modalPlans.length > 0 ? (
+            <form onSubmit={(e) => void handleSubmit(e)} class="space-y-3">
+              <div class="grid grid-cols-2 gap-3">
+                <label class="form-control w-full">
+                  <div class="label py-1">
+                    <span class="label-text text-xs font-medium">App</span>
+                  </div>
                   <select
-                    value={draft.planCode}
-                    onChange={(e) =>
-                      handlePlanChangeInModal((e.target as HTMLSelectElement).value)
-                    }
-                    class={`w-full px-3 py-2 rounded-xl border text-xs ${inputCls}`}
+                    value={draft.appId}
+                    onChange={(e) => {
+                      const nextApp = (e.target as HTMLSelectElement).value;
+                      const nextPlans = activePlansForApp(nextApp);
+                      setDraft({
+                        ...draft,
+                        appId: nextApp,
+                        planCode: nextPlans[0]?.plan_code ?? draft.planCode,
+                        durationDays: nextPlans[0]
+                          ? String(nextPlans[0].duration_days)
+                          : draft.durationDays,
+                      });
+                    }}
+                    class="select select-bordered select-sm w-full"
                   >
-                    {modalPlans.map((p) => (
-                      <option key={p.id} value={p.plan_code}>
-                        {p.name} (${p.price_usd})
+                    {apps.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.name}
                       </option>
                     ))}
                   </select>
-                ) : (
-                  <input
-                    type="text"
-                    required
-                    value={draft.planCode}
-                    onInput={(e) =>
-                      setDraft({ ...draft, planCode: (e.target as HTMLInputElement).value })
-                    }
-                    class={`w-full px-3 py-2 rounded-xl border text-xs ${inputCls}`}
-                  />
-                )}
-              </label>
+                </label>
 
-              <label class="block text-xs font-medium space-y-1">
-                <span>Duration (Days)</span>
+                <label class="form-control w-full">
+                  <div class="label py-1">
+                    <span class="label-text text-xs font-medium">Status</span>
+                  </div>
+                  <select
+                    value={draft.status}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        status: (e.target as HTMLSelectElement).value as 'active' | 'suspended',
+                      })
+                    }
+                    class="select select-bordered select-sm w-full"
+                  >
+                    <option value="active">Active</option>
+                    <option value="suspended">Suspended</option>
+                  </select>
+                </label>
+              </div>
+
+              <label class="form-control w-full">
+                <div class="label py-1">
+                  <span class="label-text text-xs font-medium">Tenant ID (Organization / User ID)</span>
+                </div>
                 <input
-                  type="number"
-                  min="1"
-                  value={draft.durationDays}
+                  type="text"
+                  required
+                  value={draft.tenantId}
                   onInput={(e) =>
-                    setDraft({ ...draft, durationDays: (e.target as HTMLInputElement).value })
+                    setDraft({ ...draft, tenantId: (e.target as HTMLInputElement).value })
                   }
-                  class={`w-full px-3 py-2 rounded-xl border text-xs ${inputCls}`}
+                  placeholder="e.g. org_abc123"
+                  class="input input-bordered input-sm w-full"
                 />
               </label>
-            </div>
 
-            <label class="block text-xs font-medium space-y-1">
-              <span>Manual Fee Collected USD (optional, creates invoice)</span>
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                value={draft.amountUsd}
-                onInput={(e) =>
-                  setDraft({ ...draft, amountUsd: (e.target as HTMLInputElement).value })
-                }
-                placeholder="Leave blank to update plan/status without invoice"
-                class={`w-full px-3 py-2 rounded-xl border text-xs ${inputCls}`}
-              />
-            </label>
+              <div class="grid grid-cols-2 gap-3">
+                <label class="form-control w-full">
+                  <div class="label py-1">
+                    <span class="label-text text-xs font-medium">Plan</span>
+                  </div>
+                  {modalPlans.length > 0 ? (
+                    <select
+                      value={draft.planCode}
+                      onChange={(e) =>
+                        handlePlanChangeInModal((e.target as HTMLSelectElement).value)
+                      }
+                      class="select select-bordered select-sm w-full"
+                    >
+                      {modalPlans.map((p) => (
+                        <option key={p.id} value={p.plan_code}>
+                          {p.name} (${p.price_usd})
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      type="text"
+                      required
+                      value={draft.planCode}
+                      onInput={(e) =>
+                        setDraft({ ...draft, planCode: (e.target as HTMLInputElement).value })
+                      }
+                      class="input input-bordered input-sm w-full"
+                    />
+                  )}
+                </label>
 
-            <label class="block text-xs font-medium space-y-1">
-              <span>Notes</span>
-              <input
-                type="text"
-                value={draft.notes}
-                onInput={(e) => setDraft({ ...draft, notes: (e.target as HTMLInputElement).value })}
-                placeholder="e.g. Upgraded to Campus Yearly"
-                class={`w-full px-3 py-2 rounded-xl border text-xs ${inputCls}`}
-              />
-            </label>
+                <label class="form-control w-full">
+                  <div class="label py-1">
+                    <span class="label-text text-xs font-medium">Duration (Days)</span>
+                  </div>
+                  <input
+                    type="number"
+                    min="1"
+                    value={draft.durationDays}
+                    onInput={(e) =>
+                      setDraft({ ...draft, durationDays: (e.target as HTMLInputElement).value })
+                    }
+                    class="input input-bordered input-sm w-full"
+                  />
+                </label>
+              </div>
 
-            <div class="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setDraft(null)}
-                class={`px-3.5 py-2 rounded-xl border text-xs font-semibold cursor-pointer ${inputCls}`}
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={saving}
-                class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-semibold cursor-pointer"
-              >
-                {saving ? 'Saving...' : 'Save Changes'}
-              </button>
-            </div>
-          </form>
+              <label class="form-control w-full">
+                <div class="label py-1">
+                  <span class="label-text text-xs font-medium">
+                    Manual Fee Collected USD (optional, creates invoice)
+                  </span>
+                </div>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={draft.amountUsd}
+                  onInput={(e) =>
+                    setDraft({ ...draft, amountUsd: (e.target as HTMLInputElement).value })
+                  }
+                  placeholder="Leave blank to update plan/status without invoice"
+                  class="input input-bordered input-sm w-full"
+                />
+              </label>
+
+              <label class="form-control w-full">
+                <div class="label py-1">
+                  <span class="label-text text-xs font-medium">Notes</span>
+                </div>
+                <input
+                  type="text"
+                  value={draft.notes}
+                  onInput={(e) => setDraft({ ...draft, notes: (e.target as HTMLInputElement).value })}
+                  placeholder="e.g. Upgraded to Campus Yearly"
+                  class="input input-bordered input-sm w-full"
+                />
+              </label>
+
+              <div class="modal-action">
+                <button type="button" onClick={() => setDraft(null)} class="btn btn-ghost btn-sm">
+                  Cancel
+                </button>
+                <button type="submit" disabled={saving} class="btn btn-primary btn-sm">
+                  {saving ? 'Saving...' : 'Save Changes'}
+                </button>
+              </div>
+            </form>
+          </div>
+          <button
+            type="button"
+            class="modal-backdrop"
+            aria-label="Close"
+            onClick={() => setDraft(null)}
+          />
         </div>
       )}
     </div>
