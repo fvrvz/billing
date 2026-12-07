@@ -1,4 +1,13 @@
+import { and, asc, desc, eq, isNotNull, sql, type SQL } from 'drizzle-orm';
 import { Hono } from 'hono';
+import {
+  apps,
+  getDb,
+  payments,
+  plans,
+  subscriptions,
+  webhookDeliveries,
+} from '../db';
 import { readSecret, type Env } from '../types';
 import { runExpiryCron } from './cron';
 import { nextInvoiceNumber } from './invoices';
@@ -6,6 +15,47 @@ import { activateOrRenewSubscription } from './subscriptions';
 import { dispatchAppWebhook, retryWebhookDelivery } from './webhooks';
 
 export const adminRoutes = new Hono<{ Bindings: Env }>();
+
+const subscriptionSelect = {
+  id: subscriptions.id,
+  app_id: subscriptions.appId,
+  tenant_id: subscriptions.tenantId,
+  plan_code: subscriptions.planCode,
+  status: subscriptions.status,
+  starts_at: subscriptions.startsAt,
+  ends_at: subscriptions.endsAt,
+  updated_at: subscriptions.updatedAt,
+};
+
+const paymentSelect = {
+  id: payments.id,
+  app_id: payments.appId,
+  tenant_id: payments.tenantId,
+  plan_code: payments.planCode,
+  provider: payments.provider,
+  status: payments.status,
+  amount_usd: payments.amountUsd,
+  amount_inr: payments.amountInr,
+  reference_id: payments.referenceId,
+  external_ref: payments.externalRef,
+  invoice_number: payments.invoiceNumber,
+  notes: payments.notes,
+  period_days: payments.periodDays,
+  created_at: payments.createdAt,
+};
+
+const planSelect = {
+  id: plans.id,
+  app_id: plans.appId,
+  plan_code: plans.planCode,
+  name: plans.name,
+  price_usd: plans.priceUsd,
+  price_inr: plans.priceInr,
+  duration_days: plans.durationDays,
+  description: plans.description,
+  features_json: plans.featuresJson,
+  is_active: plans.isActive,
+};
 
 adminRoutes.use('/*', async (c, next) => {
   const expected = await readSecret(c.env.BILLING_ADMIN_KEY);
@@ -17,6 +67,7 @@ adminRoutes.use('/*', async (c, next) => {
 });
 
 adminRoutes.get('/overview', async (c) => {
+  const db = getDb(c.env.DB);
   const [
     revenueRow,
     pendingRow,
@@ -24,38 +75,78 @@ adminRoutes.get('/overview', async (c) => {
     expiringRow,
     byApp,
     monthlySeries,
-    appsRes,
+    appsRows,
   ] = await Promise.all([
-    c.env.DB.prepare(
-      `SELECT COALESCE(SUM(amount_usd), 0) as total_usd, COUNT(*) as count
-       FROM payments WHERE status = 'completed'`,
-    ).first<{ total_usd: number; count: number }>(),
-    c.env.DB.prepare(
-      `SELECT COUNT(*) as count FROM payments WHERE status = 'pending'`,
-    ).first<{ count: number }>(),
-    c.env.DB.prepare(
-      `SELECT status, COUNT(*) as count FROM subscriptions GROUP BY status`,
-    ).all<{ status: string; count: number }>(),
-    c.env.DB.prepare(
-      `SELECT COUNT(*) as count FROM subscriptions
-       WHERE status = 'active' AND ends_at IS NOT NULL
-         AND datetime(ends_at) > datetime('now')
-         AND datetime(ends_at) <= datetime('now', '+7 days')`,
-    ).first<{ count: number }>(),
-    c.env.DB.prepare(
-      `SELECT app_id, COALESCE(SUM(amount_usd), 0) as total_usd, COUNT(*) as payments_count
-       FROM payments WHERE status = 'completed' GROUP BY app_id ORDER BY total_usd DESC`,
-    ).all<{ app_id: string; total_usd: number; payments_count: number }>(),
-    c.env.DB.prepare(
-      `SELECT substr(created_at, 1, 7) as month, COALESCE(SUM(amount_usd), 0) as total_usd, COUNT(*) as count
-       FROM payments WHERE status = 'completed'
-       GROUP BY substr(created_at, 1, 7) ORDER BY month ASC LIMIT 12`,
-    ).all<{ month: string; total_usd: number; count: number }>(),
-    c.env.DB.prepare('SELECT id, name, webhook_url, created_at FROM apps ORDER BY id').all(),
+    db
+      .select({
+        total_usd: sql<number>`COALESCE(SUM(${payments.amountUsd}), 0)`,
+        count: sql<number>`COUNT(*)`,
+      })
+      .from(payments)
+      .where(eq(payments.status, 'completed'))
+      .get(),
+    db
+      .select({ count: sql<number>`COUNT(*)` })
+      .from(payments)
+      .where(eq(payments.status, 'pending'))
+      .get(),
+    db
+      .select({
+        status: subscriptions.status,
+        count: sql<number>`COUNT(*)`,
+      })
+      .from(subscriptions)
+      .groupBy(subscriptions.status)
+      .all(),
+    db
+      .select({ count: sql<number>`COUNT(*)` })
+      .from(subscriptions)
+      .where(
+        and(
+          eq(subscriptions.status, 'active'),
+          isNotNull(subscriptions.endsAt),
+          sql`datetime(${subscriptions.endsAt}) > datetime('now')`,
+          sql`datetime(${subscriptions.endsAt}) <= datetime('now', '+7 days')`,
+        ),
+      )
+      .get(),
+    db
+      .select({
+        app_id: payments.appId,
+        total_usd: sql<number>`COALESCE(SUM(${payments.amountUsd}), 0)`,
+        payments_count: sql<number>`COUNT(*)`,
+      })
+      .from(payments)
+      .where(eq(payments.status, 'completed'))
+      .groupBy(payments.appId)
+      .orderBy(desc(sql`COALESCE(SUM(${payments.amountUsd}), 0)`))
+      .all(),
+    db
+      .select({
+        month: sql<string>`substr(${payments.createdAt}, 1, 7)`,
+        total_usd: sql<number>`COALESCE(SUM(${payments.amountUsd}), 0)`,
+        count: sql<number>`COUNT(*)`,
+      })
+      .from(payments)
+      .where(eq(payments.status, 'completed'))
+      .groupBy(sql`substr(${payments.createdAt}, 1, 7)`)
+      .orderBy(asc(sql`substr(${payments.createdAt}, 1, 7)`))
+      .limit(12)
+      .all(),
+    db
+      .select({
+        id: apps.id,
+        name: apps.name,
+        webhook_url: apps.webhookUrl,
+        created_at: apps.createdAt,
+      })
+      .from(apps)
+      .orderBy(asc(apps.id))
+      .all(),
   ]);
 
-  const activeSubs = subCounts.results.find((r) => r.status === 'active')?.count ?? 0;
-  const suspendedSubs = subCounts.results
+  const activeSubs = subCounts.find((r) => r.status === 'active')?.count ?? 0;
+  const suspendedSubs = subCounts
     .filter((r) => r.status === 'suspended' || r.status === 'expired')
     .reduce((sum, r) => sum + r.count, 0);
 
@@ -68,35 +159,33 @@ adminRoutes.get('/overview', async (c) => {
       inactiveSubscriptions: suspendedSubs,
       expiringSoon: expiringRow?.count ?? 0,
     },
-    revenueByApp: byApp.results,
-    monthlyRevenue: monthlySeries.results,
-    apps: appsRes.results,
+    revenueByApp: byApp,
+    monthlyRevenue: monthlySeries,
+    apps: appsRows,
   });
 });
 
 adminRoutes.get('/subscriptions', async (c) => {
+  const db = getDb(c.env.DB);
   const appId = c.req.query('appId');
   const status = c.req.query('status');
-  const clauses: string[] = [];
-  const binds: string[] = [];
-  if (appId) {
-    clauses.push('app_id = ?');
-    binds.push(appId);
-  }
-  if (status) {
-    clauses.push('status = ?');
-    binds.push(status);
-  }
-  const where = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
-  const { results } = await c.env.DB.prepare(
-    `SELECT * FROM subscriptions ${where} ORDER BY updated_at DESC LIMIT 200`,
-  )
-    .bind(...binds)
+  const filters: SQL[] = [];
+  if (appId) filters.push(eq(subscriptions.appId, appId));
+  if (status) filters.push(eq(subscriptions.status, status));
+
+  const results = await db
+    .select(subscriptionSelect)
+    .from(subscriptions)
+    .where(filters.length > 0 ? and(...filters) : undefined)
+    .orderBy(desc(subscriptions.updatedAt))
+    .limit(200)
     .all();
+
   return c.json({ subscriptions: results });
 });
 
 adminRoutes.post('/subscriptions/renew', async (c) => {
+  const db = getDb(c.env.DB);
   const body = await c.req.json<{
     appId: string;
     tenantId: string;
@@ -111,14 +200,17 @@ adminRoutes.post('/subscriptions/renew', async (c) => {
   }
 
   if (body.status === 'suspended') {
-    await c.env.DB.prepare(
-      `UPDATE subscriptions SET status = 'suspended', updated_at = datetime('now') WHERE app_id = ? AND tenant_id = ?`,
-    )
-      .bind(body.appId, body.tenantId)
-      .run();
-    const sub = await c.env.DB.prepare('SELECT * FROM subscriptions WHERE app_id = ? AND tenant_id = ?')
-      .bind(body.appId, body.tenantId)
-      .first();
+    await db
+      .update(subscriptions)
+      .set({ status: 'suspended', updatedAt: sql`datetime('now')` })
+      .where(and(eq(subscriptions.appId, body.appId), eq(subscriptions.tenantId, body.tenantId)));
+
+    const sub = await db
+      .select(subscriptionSelect)
+      .from(subscriptions)
+      .where(and(eq(subscriptions.appId, body.appId), eq(subscriptions.tenantId, body.tenantId)))
+      .get();
+
     c.executionCtx.waitUntil(
       dispatchAppWebhook(c.env.DB, body.appId, {
         event: 'subscription.suspended',
@@ -127,7 +219,7 @@ adminRoutes.post('/subscriptions/renew', async (c) => {
         subscription: sub,
       }),
     );
-    return c.json({ ok: true, subscription: sub });
+    return c.json({ ok: true, subscription: sub ?? null });
   }
 
   const days = Math.max(1, Number(body.durationDays || 365));
@@ -141,22 +233,20 @@ adminRoutes.post('/subscriptions/renew', async (c) => {
   let invoiceNumber: string | null = null;
   if ((body.amountUsd ?? 0) > 0 || body.notes) {
     invoiceNumber = await nextInvoiceNumber(c.env.DB);
-    await c.env.DB.prepare(
-      `INSERT INTO payments (id, app_id, tenant_id, plan_code, provider, status, amount_usd, reference_id, notes, period_days, invoice_number)
-       VALUES (?, ?, ?, ?, 'manual', 'completed', ?, ?, ?, ?, ?)`,
-    )
-      .bind(
-        crypto.randomUUID(),
-        body.appId,
-        body.tenantId,
-        body.planCode,
-        Number(body.amountUsd || 0),
-        `MAN${Date.now().toString(36).toUpperCase()}`,
-        body.notes?.trim() || null,
-        days,
-        invoiceNumber,
-      )
-      .run();
+    await db.insert(payments).values({
+      id: crypto.randomUUID(),
+      appId: body.appId,
+      tenantId: body.tenantId,
+      planCode: body.planCode,
+      provider: 'manual',
+      status: 'completed',
+      amountUsd: Number(body.amountUsd || 0),
+      amountInr: 0,
+      referenceId: `MAN${Date.now().toString(36).toUpperCase()}`,
+      notes: body.notes?.trim() || null,
+      periodDays: days,
+      invoiceNumber,
+    });
   }
 
   c.executionCtx.waitUntil(
@@ -171,73 +261,65 @@ adminRoutes.post('/subscriptions/renew', async (c) => {
     }),
   );
 
-  return c.json({ ok: true, subscription: sub, invoiceNumber });
+  return c.json({ ok: true, subscription: sub ?? null, invoiceNumber });
 });
 
 adminRoutes.get('/payments', async (c) => {
+  const db = getDb(c.env.DB);
   const appId = c.req.query('appId');
   const status = c.req.query('status');
-  const clauses: string[] = [];
-  const binds: string[] = [];
-  if (appId) {
-    clauses.push('app_id = ?');
-    binds.push(appId);
-  }
-  if (status) {
-    clauses.push('status = ?');
-    binds.push(status);
-  }
-  const where = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
-  const { results } = await c.env.DB.prepare(
-    `SELECT * FROM payments ${where} ORDER BY created_at DESC LIMIT 150`,
-  )
-    .bind(...binds)
+  const filters: SQL[] = [];
+  if (appId) filters.push(eq(payments.appId, appId));
+  if (status) filters.push(eq(payments.status, status));
+
+  const results = await db
+    .select(paymentSelect)
+    .from(payments)
+    .where(filters.length > 0 ? and(...filters) : undefined)
+    .orderBy(desc(payments.createdAt))
+    .limit(150)
     .all();
+
   return c.json({ payments: results });
 });
 
 adminRoutes.post('/payments/:id/verify', async (c) => {
+  const db = getDb(c.env.DB);
   const id = c.req.param('id');
   const body = await c.req.json<{ approved: boolean; notes?: string }>();
-  const payment = await c.env.DB.prepare('SELECT * FROM payments WHERE id = ?')
-    .bind(id)
-    .first<{
-      id: string;
-      app_id: string;
-      tenant_id: string;
-      plan_code: string;
-      period_days: number;
-      external_ref: string | null;
-      invoice_number: string | null;
-    }>();
+  const payment = await db.select().from(payments).where(eq(payments.id, id)).get();
   if (!payment) return c.json({ error: 'Payment not found' }, 404);
 
   const nextStatus = body.approved ? 'completed' : 'rejected';
-  const invoiceNumber =
-    body.approved ? payment.invoice_number || (await nextInvoiceNumber(c.env.DB)) : payment.invoice_number;
+  const invoiceNumber = body.approved
+    ? payment.invoiceNumber || (await nextInvoiceNumber(c.env.DB))
+    : payment.invoiceNumber;
 
-  await c.env.DB.prepare(
-    'UPDATE payments SET status = ?, invoice_number = ?, notes = COALESCE(?, notes) WHERE id = ?',
-  )
-    .bind(nextStatus, invoiceNumber, body.notes?.trim() || null, id)
-    .run();
+  await db
+    .update(payments)
+    .set({
+      status: nextStatus,
+      invoiceNumber,
+      notes: body.notes?.trim() || payment.notes,
+    })
+    .where(eq(payments.id, id));
 
   let subscription = null;
   if (body.approved) {
     subscription = await activateOrRenewSubscription(c.env.DB, {
-      appId: payment.app_id,
-      tenantId: payment.tenant_id,
-      planCode: payment.plan_code,
-      durationDays: payment.period_days || 365,
+      appId: payment.appId,
+      tenantId: payment.tenantId,
+      planCode: payment.planCode,
+      durationDays: payment.periodDays || 365,
     });
     c.executionCtx.waitUntil(
-      dispatchAppWebhook(c.env.DB, payment.app_id, {
+      dispatchAppWebhook(c.env.DB, payment.appId, {
         event: 'subscription.renewed',
-        appId: payment.app_id,
-        tenantId: payment.tenant_id,
-        planCode: payment.plan_code,
+        appId: payment.appId,
+        tenantId: payment.tenantId,
+        planCode: payment.planCode,
         provider: 'upi',
-        utr: payment.external_ref,
+        utr: payment.externalRef,
         invoiceNumber,
         subscription,
       }),
@@ -248,11 +330,26 @@ adminRoutes.post('/payments/:id/verify', async (c) => {
 });
 
 adminRoutes.get('/webhooks', async (c) => {
+  const db = getDb(c.env.DB);
   const appId = c.req.query('appId');
-  const query = appId
-    ? c.env.DB.prepare('SELECT * FROM webhook_deliveries WHERE app_id = ? ORDER BY created_at DESC LIMIT 80').bind(appId)
-    : c.env.DB.prepare('SELECT * FROM webhook_deliveries ORDER BY created_at DESC LIMIT 80');
-  const { results } = await query.all();
+  const results = await db
+    .select({
+      id: webhookDeliveries.id,
+      app_id: webhookDeliveries.appId,
+      event: webhookDeliveries.event,
+      payload: webhookDeliveries.payload,
+      status_code: webhookDeliveries.statusCode,
+      success: webhookDeliveries.success,
+      attempts: webhookDeliveries.attempts,
+      last_error: webhookDeliveries.lastError,
+      created_at: webhookDeliveries.createdAt,
+    })
+    .from(webhookDeliveries)
+    .where(appId ? eq(webhookDeliveries.appId, appId) : undefined)
+    .orderBy(desc(webhookDeliveries.createdAt))
+    .limit(80)
+    .all();
+
   return c.json({ deliveries: results });
 });
 
@@ -262,28 +359,53 @@ adminRoutes.post('/webhooks/:id/retry', async (c) => {
 });
 
 adminRoutes.post('/apps', async (c) => {
-  const body = await c.req.json<{ id: string; name: string; webhookUrl?: string; webhookSecret?: string }>();
+  const db = getDb(c.env.DB);
+  const body = await c.req.json<{
+    id: string;
+    name: string;
+    webhookUrl?: string;
+    webhookSecret?: string;
+  }>();
   if (!body.id || !body.name) return c.json({ error: 'id and name are required' }, 400);
-  await c.env.DB.prepare(
-    `INSERT INTO apps (id, name, webhook_url, webhook_secret)
-     VALUES (?, ?, ?, ?)
-     ON CONFLICT(id) DO UPDATE SET name = excluded.name, webhook_url = COALESCE(excluded.webhook_url, apps.webhook_url), webhook_secret = COALESCE(excluded.webhook_secret, apps.webhook_secret)`,
-  )
-    .bind(body.id.trim(), body.name.trim(), body.webhookUrl?.trim() || null, body.webhookSecret?.trim() || null)
-    .run();
+
+  await db
+    .insert(apps)
+    .values({
+      id: body.id.trim(),
+      name: body.name.trim(),
+      webhookUrl: body.webhookUrl?.trim() || null,
+      webhookSecret: body.webhookSecret?.trim() || null,
+    })
+    .onConflictDoUpdate({
+      target: apps.id,
+      set: {
+        name: body.name.trim(),
+        webhookUrl: body.webhookUrl !== undefined ? body.webhookUrl.trim() || null : sql`${apps.webhookUrl}`,
+        webhookSecret:
+          body.webhookSecret !== undefined
+            ? body.webhookSecret.trim() || null
+            : sql`${apps.webhookSecret}`,
+      },
+    });
+
   return c.json({ ok: true });
 });
 
 adminRoutes.get('/plans', async (c) => {
+  const db = getDb(c.env.DB);
   const appId = c.req.query('appId');
-  const query = appId
-    ? c.env.DB.prepare('SELECT * FROM plans WHERE app_id = ? ORDER BY price_usd ASC').bind(appId)
-    : c.env.DB.prepare('SELECT * FROM plans ORDER BY app_id, price_usd ASC');
-  const { results } = await query.all();
+  const results = await db
+    .select(planSelect)
+    .from(plans)
+    .where(appId ? eq(plans.appId, appId) : undefined)
+    .orderBy(asc(plans.appId), asc(plans.priceUsd))
+    .all();
+
   return c.json({ plans: results });
 });
 
 adminRoutes.post('/plans', async (c) => {
+  const db = getDb(c.env.DB);
   const body = await c.req.json<{
     appId: string;
     planCode: string;
@@ -302,41 +424,45 @@ adminRoutes.post('/plans', async (c) => {
     ? JSON.stringify(body.features.map((f) => f.trim()).filter(Boolean))
     : null;
   const isActive = body.isActive === false ? 0 : 1;
+  const priceUsd = Number(body.priceUsd || 0);
+  const priceInr = body.priceInr !== undefined && body.priceInr !== null ? Number(body.priceInr) : null;
+  const durationDays = Number(body.durationDays || 365);
 
-  await c.env.DB.prepare(
-    `INSERT INTO plans (id, app_id, plan_code, name, price_usd, price_inr, duration_days, description, features_json, is_active)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT(app_id, plan_code) DO UPDATE SET
-       name = excluded.name,
-       price_usd = excluded.price_usd,
-       price_inr = excluded.price_inr,
-       duration_days = excluded.duration_days,
-       description = COALESCE(excluded.description, plans.description),
-       features_json = COALESCE(excluded.features_json, plans.features_json),
-       is_active = excluded.is_active`,
-  )
-    .bind(
-      `${body.appId}-${body.planCode}`,
-      body.appId,
-      body.planCode,
-      body.name,
-      Number(body.priceUsd || 0),
-      body.priceInr !== undefined && body.priceInr !== null ? Number(body.priceInr) : null,
-      Number(body.durationDays || 365),
-      body.description?.trim() || null,
+  await db
+    .insert(plans)
+    .values({
+      id: `${body.appId}-${body.planCode}`,
+      appId: body.appId,
+      planCode: body.planCode,
+      name: body.name,
+      priceUsd,
+      priceInr,
+      durationDays,
+      description: body.description?.trim() || null,
       featuresJson,
       isActive,
-    )
-    .run();
+    })
+    .onConflictDoUpdate({
+      target: [plans.appId, plans.planCode],
+      set: {
+        name: body.name,
+        priceUsd,
+        priceInr,
+        durationDays,
+        description: body.description !== undefined ? body.description?.trim() || null : sql`${plans.description}`,
+        featuresJson: featuresJson ?? sql`${plans.featuresJson}`,
+        isActive,
+      },
+    });
 
   await dispatchAppWebhook(c.env.DB, body.appId, {
     event: 'plan.updated',
     appId: body.appId,
     planCode: body.planCode,
     name: body.name,
-    priceUsd: Number(body.priceUsd || 0),
-    priceInr: body.priceInr !== undefined && body.priceInr !== null ? Number(body.priceInr) : null,
-    durationDays: Number(body.durationDays || 365),
+    priceUsd,
+    priceInr,
+    durationDays,
     isActive: isActive === 1,
     timestamp: new Date().toISOString(),
   });
@@ -345,21 +471,9 @@ adminRoutes.post('/plans', async (c) => {
 });
 
 adminRoutes.patch('/plans/:id', async (c) => {
+  const db = getDb(c.env.DB);
   const planId = c.req.param('id');
-  const existing = await c.env.DB.prepare('SELECT * FROM plans WHERE id = ?')
-    .bind(planId)
-    .first<{
-      id: string;
-      app_id: string;
-      plan_code: string;
-      name: string;
-      price_usd: number;
-      price_inr: number | null;
-      duration_days: number;
-      description: string | null;
-      features_json: string | null;
-      is_active: number;
-    }>();
+  const existing = await db.select().from(plans).where(eq(plans.id, planId)).get();
   if (!existing) return c.json({ error: 'Plan not found' }, 404);
 
   const body = await c.req.json<{
@@ -373,36 +487,41 @@ adminRoutes.patch('/plans/:id', async (c) => {
   }>();
 
   const nextName = body.name?.trim() || existing.name;
-  const nextUsd = body.priceUsd !== undefined ? Number(body.priceUsd) : existing.price_usd;
+  const nextUsd = body.priceUsd !== undefined ? Number(body.priceUsd) : existing.priceUsd;
   const nextInr =
     body.priceInr === null
       ? null
       : body.priceInr !== undefined
         ? Number(body.priceInr)
-        : existing.price_inr;
+        : existing.priceInr;
   const nextDays =
-    body.durationDays !== undefined ? Math.max(1, Number(body.durationDays)) : existing.duration_days;
+    body.durationDays !== undefined ? Math.max(1, Number(body.durationDays)) : existing.durationDays;
   const nextDesc =
     body.description !== undefined ? body.description?.trim() || null : existing.description;
   const nextFeatures =
     body.features !== undefined
       ? JSON.stringify(body.features.map((f) => f.trim()).filter(Boolean))
-      : existing.features_json;
-  const nextActive = body.isActive !== undefined ? (body.isActive ? 1 : 0) : existing.is_active;
+      : existing.featuresJson;
+  const nextActive = body.isActive !== undefined ? (body.isActive ? 1 : 0) : existing.isActive;
 
-  await c.env.DB.prepare(
-    `UPDATE plans
-     SET name = ?, price_usd = ?, price_inr = ?, duration_days = ?, description = ?, features_json = ?, is_active = ?
-     WHERE id = ?`,
-  )
-    .bind(nextName, nextUsd, nextInr, nextDays, nextDesc, nextFeatures, nextActive, planId)
-    .run();
+  await db
+    .update(plans)
+    .set({
+      name: nextName,
+      priceUsd: nextUsd,
+      priceInr: nextInr,
+      durationDays: nextDays,
+      description: nextDesc,
+      featuresJson: nextFeatures,
+      isActive: nextActive,
+    })
+    .where(eq(plans.id, planId));
 
-  await dispatchAppWebhook(c.env.DB, existing.app_id, {
+  await dispatchAppWebhook(c.env.DB, existing.appId, {
     event: 'plan.updated',
-    appId: existing.app_id,
+    appId: existing.appId,
     planId,
-    planCode: existing.plan_code,
+    planCode: existing.planCode,
     name: nextName,
     priceUsd: nextUsd,
     priceInr: nextInr,

@@ -1,3 +1,6 @@
+import { eq, sql } from 'drizzle-orm';
+import { apps, getDb, webhookDeliveries } from '../db';
+
 async function signPayload(secret: string, body: string): Promise<string> {
   const key = await crypto.subtle.importKey(
     'raw',
@@ -13,26 +16,30 @@ async function signPayload(secret: string, body: string): Promise<string> {
 }
 
 export async function dispatchAppWebhook(
-  db: D1Database,
+  d1: D1Database,
   appId: string,
   payload: Record<string, unknown>,
   existingDeliveryId?: string,
 ): Promise<void> {
+  const db = getDb(d1);
   const app = await db
-    .prepare('SELECT webhook_url, webhook_secret FROM apps WHERE id = ?')
-    .bind(appId)
-    .first<{ webhook_url: string | null; webhook_secret: string | null }>();
+    .select({ webhookUrl: apps.webhookUrl, webhookSecret: apps.webhookSecret })
+    .from(apps)
+    .where(eq(apps.id, appId))
+    .get();
 
   const event = String(payload.event || 'billing.event');
   const body = JSON.stringify({ ...payload, timestamp: new Date().toISOString() });
 
-  if (!app?.webhook_url) {
+  if (!app?.webhookUrl) {
     return;
   }
 
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  if (app.webhook_secret) {
-    headers['X-Pay-Signature'] = await signPayload(app.webhook_secret, body);
+  if (app.webhookSecret) {
+    const signature = await signPayload(app.webhookSecret, body);
+    headers['X-Billing-Signature'] = `sha256=${signature}`;
+    headers['X-Pay-Signature'] = signature;
   }
 
   let statusCode: number | null = null;
@@ -40,7 +47,7 @@ export async function dispatchAppWebhook(
   let lastError: string | null = null;
 
   try {
-    const res = await fetch(app.webhook_url, { method: 'POST', headers, body });
+    const res = await fetch(app.webhookUrl, { method: 'POST', headers, body });
     statusCode = res.status;
     success = res.ok ? 1 : 0;
     if (!res.ok) {
@@ -52,39 +59,56 @@ export async function dispatchAppWebhook(
 
   if (existingDeliveryId) {
     await db
-      .prepare(
-        `UPDATE webhook_deliveries
-         SET status_code = ?, success = ?, attempts = attempts + 1, last_error = ?
-         WHERE id = ?`,
-      )
-      .bind(statusCode, success, lastError, existingDeliveryId)
-      .run();
+      .update(webhookDeliveries)
+      .set({
+        statusCode,
+        success,
+        attempts: sql`${webhookDeliveries.attempts} + 1`,
+        lastError,
+      })
+      .where(eq(webhookDeliveries.id, existingDeliveryId));
   } else {
-    await db
-      .prepare(
-        `INSERT INTO webhook_deliveries (id, app_id, event, payload, status_code, success, attempts, last_error)
-         VALUES (?, ?, ?, ?, ?, ?, 1, ?)`,
-      )
-      .bind(crypto.randomUUID(), appId, event, body, statusCode, success, lastError)
-      .run();
+    await db.insert(webhookDeliveries).values({
+      id: crypto.randomUUID(),
+      appId,
+      event,
+      payload: body,
+      statusCode,
+      success,
+      attempts: 1,
+      lastError,
+    });
   }
 }
 
 export async function retryWebhookDelivery(
-  db: D1Database,
+  d1: D1Database,
   deliveryId: string,
 ): Promise<{ ok: boolean; error?: string }> {
+  const db = getDb(d1);
   const row = await db
-    .prepare('SELECT id, app_id, payload FROM webhook_deliveries WHERE id = ?')
-    .bind(deliveryId)
-    .first<{ id: string; app_id: string; payload: string }>();
+    .select({
+      id: webhookDeliveries.id,
+      appId: webhookDeliveries.appId,
+      payload: webhookDeliveries.payload,
+    })
+    .from(webhookDeliveries)
+    .where(eq(webhookDeliveries.id, deliveryId))
+    .get();
+
   if (!row) return { ok: false, error: 'Delivery not found' };
 
   const parsed = JSON.parse(row.payload) as Record<string, unknown>;
-  await dispatchAppWebhook(db, row.app_id, parsed, row.id);
+  await dispatchAppWebhook(d1, row.appId, parsed, row.id);
+
   const updated = await db
-    .prepare('SELECT success, last_error FROM webhook_deliveries WHERE id = ?')
-    .bind(deliveryId)
-    .first<{ success: number; last_error: string | null }>();
-  return { ok: updated?.success === 1, error: updated?.last_error ?? undefined };
+    .select({
+      success: webhookDeliveries.success,
+      lastError: webhookDeliveries.lastError,
+    })
+    .from(webhookDeliveries)
+    .where(eq(webhookDeliveries.id, deliveryId))
+    .get();
+
+  return { ok: updated?.success === 1, error: updated?.lastError ?? undefined };
 }

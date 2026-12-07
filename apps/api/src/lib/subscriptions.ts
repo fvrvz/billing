@@ -1,34 +1,42 @@
+import { and, eq, sql } from 'drizzle-orm';
+import { getDb, subscriptions } from '../db';
+
 export async function activateOrRenewSubscription(
-  db: D1Database,
+  d1: D1Database,
   params: { appId: string; tenantId: string; planCode: string; durationDays: number },
 ) {
+  const db = getDb(d1);
+  const daysModifier = `+${params.durationDays} days`;
+
   await db
-    .prepare(
-      `INSERT INTO subscriptions (id, app_id, tenant_id, plan_code, status, starts_at, ends_at, updated_at)
-       VALUES (?, ?, ?, ?, 'active', datetime('now'), datetime('now', '+' || ? || ' days'), datetime('now'))
-       ON CONFLICT(app_id, tenant_id) DO UPDATE SET
-         plan_code = excluded.plan_code,
-         status = 'active',
-         ends_at = CASE
-           WHEN subscriptions.ends_at IS NOT NULL AND datetime(subscriptions.ends_at) > datetime('now')
-             THEN datetime(subscriptions.ends_at, '+' || ? || ' days')
-           ELSE datetime('now', '+' || ? || ' days')
-         END,
-         updated_at = datetime('now')`,
-    )
-    .bind(
-      crypto.randomUUID(),
-      params.appId,
-      params.tenantId,
-      params.planCode,
-      params.durationDays,
-      params.durationDays,
-      params.durationDays,
-    )
-    .run();
+    .insert(subscriptions)
+    .values({
+      id: crypto.randomUUID(),
+      appId: params.appId,
+      tenantId: params.tenantId,
+      planCode: params.planCode,
+      status: 'active',
+      startsAt: sql`datetime('now')`,
+      endsAt: sql`datetime('now', ${daysModifier})`,
+      updatedAt: sql`datetime('now')`,
+    })
+    .onConflictDoUpdate({
+      target: [subscriptions.appId, subscriptions.tenantId],
+      set: {
+        planCode: params.planCode,
+        status: 'active',
+        endsAt: sql`CASE
+          WHEN ${subscriptions.endsAt} IS NOT NULL AND datetime(${subscriptions.endsAt}) > datetime('now')
+            THEN datetime(${subscriptions.endsAt}, ${daysModifier})
+          ELSE datetime('now', ${daysModifier})
+        END`,
+        updatedAt: sql`datetime('now')`,
+      },
+    });
 
   return db
-    .prepare('SELECT * FROM subscriptions WHERE app_id = ? AND tenant_id = ?')
-    .bind(params.appId, params.tenantId)
-    .first();
+    .select()
+    .from(subscriptions)
+    .where(and(eq(subscriptions.appId, params.appId), eq(subscriptions.tenantId, params.tenantId)))
+    .get();
 }
