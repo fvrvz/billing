@@ -204,7 +204,7 @@ export function App() {
 
   if (!adminKey) {
     return (
-      <div class="min-h-screen bg-base-200 flex items-center justify-center p-4">
+      <div class="min-h-screen bg-base-200 flex flex-col items-center justify-center p-4 gap-4">
         <div class="card w-full max-w-sm bg-base-100 shadow-2xl border border-base-300 animate-enter">
           <form onSubmit={(e) => void handleLogin(e)} class="card-body gap-4">
             <div class="flex items-center justify-between gap-2">
@@ -274,6 +274,17 @@ export function App() {
             </button>
           </form>
         </div>
+        <footer class="text-xs text-base-content/60">
+          <a
+            href="https://fayso.org"
+            target="_blank"
+            rel="noreferrer"
+            class="inline-flex items-center gap-1.5 hover:text-base-content transition-colors"
+          >
+            <span>Powered by</span>
+            <FaysoLogo class="h-4 w-auto" />
+          </a>
+        </footer>
       </div>
     );
   }
@@ -484,6 +495,17 @@ export function App() {
               <LogOut class="w-4 h-4" />
               <span>Sign Out</span>
             </button>
+            <div class="px-2 pt-2 border-t border-base-300/60">
+              <a
+                href="https://fayso.org"
+                target="_blank"
+                rel="noreferrer"
+                class="inline-flex items-center gap-1.5 text-[11px] text-base-content/60 hover:text-base-content transition-colors"
+              >
+                <span>Powered by</span>
+                <FaysoLogo class="h-3.5 w-auto" />
+              </a>
+            </div>
           </div>
         </aside>
       </div>
