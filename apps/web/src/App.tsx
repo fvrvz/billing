@@ -65,6 +65,28 @@ function parseHostedCheckoutRoute(): { appId: string; tenantId: string } | null 
 
 export function App() {
   const checkoutTarget = parseHostedCheckoutRoute();
+  const [dark, setDark] = useState<boolean>(() => loadThemePreference());
+
+  useEffect(() => {
+    try {
+      const themeName = dark ? 'dark' : 'light';
+      localStorage.setItem(THEME_STORAGE, themeName);
+      document.documentElement.setAttribute('data-theme', themeName);
+      document.documentElement.classList.toggle('dark', dark);
+      document.documentElement.style.colorScheme = themeName;
+      const faviconHref = `data:image/svg+xml,${encodeURIComponent(
+        `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='${dark ? '#8B5CF6' : '#6C3BFF'}'/><stop offset='1' stop-color='${dark ? '#60A5FA' : '#3BA0FF'}'/></linearGradient></defs><rect x='8' y='8' width='240' height='240' rx='56' fill='${dark ? '#080B1A' : '#FFFFFF'}' stroke='${dark ? '#1E293B' : '#E2E8F0'}' stroke-width='8'/><path d='M 389,225 L 340,225 L 333,230 L 219,410 L 196,434 L 171,448 L 156,452 L 50,452 L 48,449 L 48,426 L 53,407 L 68,384 L 86,369 L 75,363 L 56,343 L 50,345 L 40,352 L 23,369 L 12,385 L 4,405 L 1,421 L 1,495 L 167,495 L 197,487 L 225,471 L 245,453 L 257,437 Z M 20,195 L 12,209 L 4,238 L 4,262 L 8,279 L 16,297 L 27,313 L 57,339 L 84,350 L 110,355 L 241,355 L 244,353 L 260,323 L 268,315 L 263,313 L 117,313 L 105,311 L 85,303 L 71,293 L 59,278 L 53,265 L 51,246 L 54,233 L 65,214 L 81,199 L 97,191 L 116,186 L 180,184 L 185,181 L 197,162 L 213,144 L 213,141 L 114,141 L 93,145 L 70,153 L 47,166 Z M 525,1 L 375,0 L 339,8 L 309,24 L 289,41 L 269,68 L 219,152 L 188,198 L 144,273 L 193,273 L 213,245 L 246,190 L 252,184 L 417,185 L 428,187 L 447,195 L 457,202 L 472,219 L 479,234 L 480,255 L 475,273 L 465,287 L 454,297 L 436,307 L 412,313 L 356,314 L 317,357 L 417,357 L 450,350 L 482,333 L 505,312 L 513,300 L 522,280 L 526,260 L 525,228 L 521,215 L 509,192 L 492,173 L 460,153 L 439,145 L 423,142 L 297,141 L 281,143 L 279,138 L 316,80 L 335,62 L 354,51 L 369,46 L 396,44 L 477,45 L 480,49 L 480,73 L 475,92 L 460,116 L 447,129 L 439,134 L 459,139 L 483,151 L 493,142 L 509,122 L 521,97 L 525,81 Z' fill='url(%23g)' fill-rule='evenodd' transform='translate(-37.00 -32.00) scale(0.62)'/></svg>`,
+      )}`;
+      document
+        .querySelectorAll<HTMLLinkElement>('link[rel="icon"], link[rel="shortcut icon"]')
+        .forEach((link) => {
+          link.href = faviconHref;
+        });
+    } catch {
+      // ignore storage errors
+    }
+  }, [dark]);
+
   if (checkoutTarget) {
     return <HostedCheckout appId={checkoutTarget.appId} tenantId={checkoutTarget.tenantId} />;
   }
@@ -77,7 +99,6 @@ export function App() {
   const [loginError, setLoginError] = useState<string | null>(null);
   const [loggingIn, setLoggingIn] = useState(false);
   const [tab, setTab] = useState<Tab>('overview');
-  const [dark, setDark] = useState<boolean>(() => loadThemePreference());
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -88,24 +109,6 @@ export function App() {
   const [plans, setPlans] = useState<PlanRow[]>([]);
   const [usdToInrRate, setUsdToInrRate] = useState<number>(85);
   const [webhooks, setWebhooks] = useState<WebhookDeliveryRow[]>([]);
-
-  useEffect(() => {
-    try {
-      const themeName = dark ? 'dark' : 'light';
-      localStorage.setItem(THEME_STORAGE, themeName);
-      document.documentElement.setAttribute('data-theme', themeName);
-      document.documentElement.classList.toggle('dark', dark);
-      document.documentElement.style.colorScheme = themeName;
-      const favicon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
-      if (favicon) {
-        const bg = dark ? '%230f172a' : '%23ffffff';
-        const stroke = dark ? '%231e293b' : '%23e2e8f0';
-        favicon.href = `data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'><defs><linearGradient id='a' x1='0' y1='0' x2='48' y2='48' gradientUnits='userSpaceOnUse'><stop offset='0%25' stop-color='%2322d3ee'/><stop offset='50%25' stop-color='%236366f1'/><stop offset='100%25' stop-color='%23ec4899'/></linearGradient><linearGradient id='b' x1='8' y1='4' x2='40' y2='44' gradientUnits='userSpaceOnUse'><stop offset='0%25' stop-color='%2367e8f9'/><stop offset='100%25' stop-color='%23a855f7'/></linearGradient></defs><rect x='2' y='2' width='44' height='44' rx='12' fill='${bg}' stroke='${stroke}' stroke-width='1.5'/><circle cx='24' cy='24' r='14' fill='none' stroke='url(%23a)' stroke-width='3.6'/><path d='M12.5 25.5c4.2 6.8 15 7.6 21.5 0.8' fill='none' stroke='url(%23b)' stroke-width='3.6' stroke-linecap='round'/><circle cx='32.5' cy='15.5' r='2.8' fill='%2322d3ee'/></svg>`;
-      }
-    } catch {
-      // ignore storage errors
-    }
-  }, [dark]);
 
   useEffect(() => {
     cleanupLegacyStorage();
@@ -201,7 +204,7 @@ export function App() {
 
   if (!adminKey) {
     return (
-      <div class="min-h-screen bg-base-200 flex items-center justify-center p-4">
+      <div class="min-h-screen bg-base-200 flex flex-col items-center justify-center p-4 gap-4">
         <div class="card w-full max-w-sm bg-base-100 shadow-2xl border border-base-300 animate-enter">
           <form onSubmit={(e) => void handleLogin(e)} class="card-body gap-4">
             <div class="flex items-center justify-between gap-2">
@@ -271,6 +274,17 @@ export function App() {
             </button>
           </form>
         </div>
+        <footer class="text-xs text-base-content/60">
+          <a
+            href="https://fayso.org"
+            target="_blank"
+            rel="noreferrer"
+            class="inline-flex items-center gap-1.5 hover:text-base-content transition-colors"
+          >
+            <span>Powered by</span>
+            <FaysoLogo class="h-4 w-auto" />
+          </a>
+        </footer>
       </div>
     );
   }
@@ -481,6 +495,17 @@ export function App() {
               <LogOut class="w-4 h-4" />
               <span>Sign Out</span>
             </button>
+            <div class="px-2 pt-2 border-t border-base-300/60">
+              <a
+                href="https://fayso.org"
+                target="_blank"
+                rel="noreferrer"
+                class="inline-flex items-center gap-1.5 text-[11px] text-base-content/60 hover:text-base-content transition-colors"
+              >
+                <span>Powered by</span>
+                <FaysoLogo class="h-3.5 w-auto" />
+              </a>
+            </div>
           </div>
         </aside>
       </div>
