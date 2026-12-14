@@ -1,49 +1,56 @@
+import { useId } from 'preact/hooks';
+
 interface FaysoLogoProps {
   class?: string;
 }
 
 export function FaysoLogo({ class: className = 'h-8 w-auto' }: FaysoLogoProps) {
+  const uid = useId();
+  const primaryId = `fayso-primary-${uid}`;
+  const jadeId = `fayso-jade-${uid}`;
+
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 168 48"
+      viewBox="0 0 1008.69 210"
       role="img"
       aria-label="FaySo Labs"
-      class={className}
+      class={`${className} shrink-0`}
     >
       <defs>
-        <linearGradient id="faysoOrbA" x1="0" y1="0" x2="48" y2="48" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stop-color="#22d3ee" />
-          <stop offset="50%" stop-color="#6366f1" />
-          <stop offset="100%" stop-color="#ec4899" />
+        <linearGradient id={primaryId} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#6C3BFF" />
+          <stop offset="1" stop-color="#3BA0FF" />
         </linearGradient>
-        <linearGradient id="faysoOrbB" x1="8" y1="4" x2="40" y2="44" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stop-color="#67e8f9" />
-          <stop offset="100%" stop-color="#a855f7" />
+        <linearGradient id={jadeId} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#0FAE8D" />
+          <stop offset="1" stop-color="#70D6C2" />
         </linearGradient>
       </defs>
-
-      <g transform="translate(0,0)">
-        <circle cx="24" cy="24" r="17" fill="none" stroke="url(#faysoOrbA)" stroke-width="4" opacity="0.95" />
-        <path d="M10 26c5 8 18 9 26 1" fill="none" stroke="url(#faysoOrbB)" stroke-width="4" stroke-linecap="round" />
-        <circle cx="34" cy="14" r="3.2" fill="#67e8f9" />
-        <path d="M16 15c2-3 6-5 10-5" fill="none" stroke="#67e8f9" stroke-width="2.5" stroke-linecap="round" opacity="0.9" />
-      </g>
-
-      <g transform="translate(56,0)">
-        <text
-          x="0"
-          y="31"
-          font-family="Segoe UI, Inter, sans-serif"
-          font-size="28"
-          font-weight="800"
-          letter-spacing="0.2"
-          class="fill-base-content"
-        >
-          FaySo
-        </text>
-        <rect x="2" y="35" width="62" height="3" rx="2" fill="url(#faysoOrbA)" opacity="0.9" />
-      </g>
+      <path
+        d="M 389,225 L 340,225 L 333,230 L 219,410 L 196,434 L 171,448 L 156,452 L 50,452 L 48,449 L 48,426 L 53,407 L 68,384 L 86,369 L 75,363 L 56,343 L 50,345 L 40,352 L 23,369 L 12,385 L 4,405 L 1,421 L 1,495 L 167,495 L 197,487 L 225,471 L 245,453 L 257,437 Z M 20,195 L 12,209 L 4,238 L 4,262 L 8,279 L 16,297 L 27,313 L 57,339 L 84,350 L 110,355 L 241,355 L 244,353 L 260,323 L 268,315 L 263,313 L 117,313 L 105,311 L 85,303 L 71,293 L 59,278 L 53,265 L 51,246 L 54,233 L 65,214 L 81,199 L 97,191 L 116,186 L 180,184 L 185,181 L 197,162 L 213,144 L 213,141 L 114,141 L 93,145 L 70,153 L 47,166 Z M 525,1 L 375,0 L 339,8 L 309,24 L 289,41 L 269,68 L 219,152 L 188,198 L 144,273 L 193,273 L 213,245 L 246,190 L 252,184 L 417,185 L 428,187 L 447,195 L 457,202 L 472,219 L 479,234 L 480,255 L 475,273 L 465,287 L 454,297 L 436,307 L 412,313 L 356,314 L 317,357 L 417,357 L 450,350 L 482,333 L 505,312 L 513,300 L 522,280 L 526,260 L 525,228 L 521,215 L 509,192 L 492,173 L 460,153 L 439,145 L 423,142 L 297,141 L 281,143 L 279,138 L 316,80 L 335,62 L 354,51 L 369,46 L 396,44 L 477,45 L 480,49 L 480,73 L 475,92 L 460,116 L 447,129 L 439,134 L 459,139 L 483,151 L 493,142 L 509,122 L 521,97 L 525,81 Z"
+        class="fill-base-content"
+        fill-rule="evenodd"
+        transform="translate(16.00 20.00) scale(0.342052)"
+      />
+      <path
+        d="M 252.26 38 V 172"
+        class="stroke-base-content"
+        stroke-width="1.8"
+        opacity="0.8"
+      />
+      <path
+        d="M 546,71 L 505,72 L 502,74 L 460,185 L 454,182 L 435,133 L 416,90 L 411,73 L 407,71 L 366,72 L 366,76 L 381,107 L 434,235 L 434,242 L 400,318 L 447,318 L 480,235 L 503,184 L 524,128 L 548,74 Z M 825,69 L 813,73 L 789,87 L 769,110 L 761,128 L 757,148 L 757,170 L 761,189 L 766,201 L 778,218 L 794,233 L 807,241 L 835,249 L 860,249 L 874,246 L 895,237 L 915,221 L 926,206 L 935,185 L 939,163 L 939,151 L 935,131 L 920,101 L 909,89 L 895,79 L 871,69 L 858,67 Z M 841,105 L 864,107 L 877,114 L 889,126 L 896,140 L 898,149 L 898,168 L 889,189 L 874,204 L 861,210 L 850,212 L 837,211 L 816,201 L 808,193 L 800,180 L 797,166 L 799,141 L 807,125 L 823,111 Z M 186,95 L 174,112 L 166,132 L 164,169 L 170,197 L 179,214 L 196,233 L 210,242 L 227,248 L 257,250 L 276,245 L 289,238 L 300,227 L 304,227 L 306,230 L 305,242 L 308,246 L 345,245 L 345,73 L 308,71 L 305,75 L 306,86 L 301,90 L 286,77 L 271,70 L 258,67 L 237,67 L 224,70 L 208,77 Z M 236,107 L 256,104 L 274,108 L 290,119 L 298,129 L 305,148 L 305,170 L 301,181 L 293,194 L 283,204 L 270,211 L 246,212 L 227,204 L 215,192 L 207,179 L 204,169 L 204,148 L 208,135 L 218,120 Z M 153,5 L 2,5 L 0,7 L 1,244 L 3,246 L 41,246 L 43,244 L 43,151 L 46,147 L 138,147 L 141,145 L 141,110 L 139,108 L 46,108 L 44,106 L 44,46 L 46,44 L 152,44 L 154,42 Z M 633,0 L 616,4 L 592,16 L 578,29 L 570,44 L 566,57 L 565,74 L 569,93 L 581,113 L 597,125 L 620,135 L 670,148 L 683,155 L 694,169 L 695,179 L 693,188 L 688,196 L 680,203 L 659,211 L 638,210 L 620,203 L 608,192 L 598,172 L 570,179 L 560,183 L 558,188 L 573,218 L 580,226 L 595,237 L 616,246 L 632,249 L 664,249 L 684,245 L 702,237 L 713,229 L 726,215 L 736,192 L 737,169 L 735,158 L 722,134 L 703,119 L 679,109 L 635,97 L 619,89 L 611,81 L 608,74 L 609,60 L 615,50 L 622,44 L 640,38 L 657,38 L 672,43 L 683,52 L 691,67 L 697,67 L 719,59 L 728,58 L 731,53 L 715,26 L 694,10 L 664,0 Z"
+        class="fill-base-content"
+        fill-rule="evenodd"
+        transform="translate(310.26 41.00) scale(0.400000)"
+      />
+      <path
+        d="M 115,50 L 102,66 L 96,87 L 98,111 L 107,128 L 122,140 L 132,144 L 158,143 L 173,133 L 177,135 L 179,143 L 194,143 L 196,141 L 196,45 L 181,43 L 175,52 L 171,52 L 157,42 L 137,41 Z M 139,60 L 150,59 L 160,62 L 169,69 L 177,84 L 177,103 L 174,110 L 163,122 L 155,126 L 139,126 L 132,123 L 122,114 L 116,101 L 116,84 L 120,75 L 129,65 Z M 359,41 L 348,46 L 338,57 L 335,65 L 335,79 L 346,93 L 384,105 L 392,116 L 386,124 L 377,127 L 360,125 L 346,112 L 333,117 L 331,123 L 338,133 L 355,143 L 386,144 L 398,139 L 408,129 L 412,119 L 411,104 L 400,90 L 359,78 L 354,73 L 353,67 L 358,61 L 367,57 L 379,58 L 391,70 L 403,68 L 409,62 L 397,47 L 387,42 Z M 1,7 L 1,141 L 3,143 L 86,142 L 88,127 L 83,123 L 24,124 L 21,122 L 21,9 L 19,6 Z M 220,1 L 218,3 L 219,142 L 236,143 L 241,133 L 265,145 L 293,141 L 312,125 L 319,109 L 320,83 L 314,65 L 303,51 L 286,42 L 260,42 L 240,52 L 238,50 L 238,3 L 234,0 Z M 262,60 L 275,60 L 287,66 L 296,77 L 300,89 L 299,102 L 294,113 L 286,121 L 275,126 L 261,126 L 252,122 L 241,110 L 238,100 L 238,87 L 242,75 L 251,65 Z"
+        fill={`url(#${primaryId})`}
+        fill-rule="evenodd"
+        transform="translate(702.26 56.08) scale(0.683836)"
+      />
     </svg>
   );
 }

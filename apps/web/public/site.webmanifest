@@ -1,0 +1,16 @@
+{
+  "name": "FaySo Labs Billing",
+  "short_name": "FaySo Pay",
+  "description": "Central payment control, subscriptions & hosted checkout by FaySo Labs",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#080b1a",
+  "theme_color": "#6c3bff",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
